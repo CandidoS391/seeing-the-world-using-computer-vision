@@ -25,3 +25,7 @@ Building upon previous work with convolutional architectures, this repository se
 ## Project Status
 
 This project is currently in its initial development phase. Additional documentation, implementations, datasets, and experimental results will be introduced as the project progresses.
+
+## Authorship
+This repository was created and kept up by Candido Seneriches IV with the help of Codex
+- [LinkedIn](https://www.linkedin.com/feed/)
