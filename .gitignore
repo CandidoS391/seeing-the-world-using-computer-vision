@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local data and experiment outputs
+/data/
+/datasets/
+/checkpoints/
+/runs/
+/artifacts/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Local credentials
+.env.*
+!.env.example
+kaggle.json
+*.pem
+*.key
