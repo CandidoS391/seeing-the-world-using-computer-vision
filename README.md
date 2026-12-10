@@ -42,6 +42,9 @@ git lfs version
 python -m pytest
 ```
 
+See [tests/README.md](tests/README.md) for commands to run one module's tests
+or a single test function.
+
 Select `.venv` as the VS Code Python interpreter and as the notebook kernel.
 If the existing `.venv` came from a different Python installation, recreate
 it with Python 3.12. Kaggle experiments can use the platform's GPU-enabled
@@ -58,6 +61,7 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 ├── README.md
 ├── requirements.txt
 ├── notebooks/
+│   ├── 01_exploratory_data_analysis.ipynb
 │   ├── README.md
 │   └── baseline_cnn.ipynb
 ├── report/
@@ -65,21 +69,26 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 ├── src/
 │   ├── README.md
 │   ├── __init__.py
+│   ├── data_loader.py
 │   ├── evaluation.py
 │   ├── model.py
 │   ├── preprocessing.py
 │   └── training.py
 └── tests/
     ├── README.md
+    ├── test_data_loader.py
     ├── test_evaluation.py
     ├── test_model.py
     ├── test_preprocessing.py
     └── test_training.py
 ```
 
-- `src/` contains reusable computer vision code.
-- `tests/` verifies the model, transforms, training, and metrics with synthetic inputs.
-- `notebooks/` contains experiments that import the reusable modules.
+- `src/` contains the CIFAR-10 loader, image transforms, baseline CNN,
+  training loop, and classification metrics.
+- `tests/` verifies dataset loading with a local fixture and checks transforms,
+  model outputs, training, and evaluation with synthetic inputs.
+- `notebooks/` contains the CIFAR-10 training-set exploration and a synthetic
+  CPU smoke test of the classification pipeline.
 - `.devcontainer/` defines the Codespaces environment.
 - `report/` is reserved for the technical report.
 
@@ -97,16 +106,40 @@ class counts with a minimum input height and width of four pixels.
 The training loop tracks mean loss and accuracy per epoch and supports
 gradient-free validation. Evaluation reports accuracy, macro precision,
 macro recall, macro F1, and a confusion matrix for single-label
-classification. The starter notebook demonstrates the pipeline with
-independently generated synthetic training, validation, and test splits.
+classification. The [baseline notebook](notebooks/baseline_cnn.ipynb) runs the
+pipeline for two CPU epochs using independently generated synthetic training,
+validation, and test splits.
+
+## CIFAR-10 Exploration
+
+Open [the EDA notebook](notebooks/01_exploratory_data_analysis.ipynb) with the
+`.venv` kernel and run all cells. On the first run, Torchvision downloads and
+verifies the official CIFAR-10 Python archive. The Git-ignored `data/` directory
+holds the archive and extracted batches, totaling roughly 350 MB. Later runs
+reuse the verified cache. The dataset was created by Alex Krizhevsky, Vinod Nair,
+and Geoffrey Hinton. See the [official dataset page and technical report][cifar].
+
+To retrieve the cache independently, run this from the repository root.
+
+```bash
+.venv/bin/python -c 'from src.data_loader import load_cifar10; load_cifar10()'
+```
+
+The notebook uses only the official training partition to explore class balance,
+image appearance, RGB statistics, intensity distributions, within-class
+variability, exact duplicate images, and the existing image transforms. Keep
+the official test partition held out for final evaluation. See
+[notebooks/README.md](notebooks/README.md) for Kaggle paths and offline use.
+
+[cifar]: https://www.cs.toronto.edu/~kriz/cifar.html
 
 ## Project Status
 
 This project is currently in its initial development phase. Additional documentation, implementations, datasets, and experimental results will be introduced as the project progresses.
 
-The CPU baseline, reusable pipeline, tests, and starter notebook are available.
-Dataset selection, GPU training on Kaggle, and experiments on learned visual
-features are future work.
+The CPU baseline, reusable pipeline, tests, starter notebook, and CIFAR-10
+training-set EDA are available. CIFAR-10 model training, GPU experiments on
+Kaggle, and experiments on learned visual features are future work.
 
 ## Authorship
 This repository was created and kept up by Candido Seneriches IV with the help of Codex
