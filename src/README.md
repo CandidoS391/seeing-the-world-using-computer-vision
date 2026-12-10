@@ -1,5 +1,10 @@
 # Reusable computer vision modules
 
+- `data_loader.py` exposes `load_cifar10`. The default opens the official
+  training split in the repository's `data/` cache. Set `train=False` for the
+  official test split, pass `transform` to preprocess images on access, or
+  set `download=False` to require an existing cache. Torchvision verifies
+  the cached files and returns RGB PIL images and integer labels by default.
 - `preprocessing.py` builds training and evaluation transforms. Feed PIL RGB or
   grayscale images and specify resize dimensions as (height, width). Standard
   8-bit images become float tensors in (channels, height, width) order.
