@@ -148,6 +148,8 @@ Avoid vague commit messages such as `Update files`, `Changes`, or `Fix stuff`.
 
 Separate unrelated changes into individual commits whenever practical.
 
+Ensure commit messages are related to the changes that are being committed.
+
 ### Co-authorship and Attribution
 
 Co-authorship is valued and encouraged in this repository.
