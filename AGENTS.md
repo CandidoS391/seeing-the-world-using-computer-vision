@@ -132,17 +132,25 @@ Never claim that tests passed or experiments succeeded unless they were actually
 
 ### Commit Messages
 
-Commit messages should be concise, descriptive, and written in the imperative mood.
+Commit messages should be concise, descriptive, and written in the imperative mood. More specifically, they should be written based on the [Conventional Commits handboox](https://www.conventionalcommits.org/en/v1.0.0/). For instance
+
+```
+<type>(<optional scope>): <description>
+
+[optional body]
+
+[optional footer(s)]
+```
 
 Examples:
 
-- `Implement baseline convolutional neural network`
-- `Add unit tests for image preprocessing`
-- `Refactor convolutional architecture implementation`
-- `Implement image augmentation pipeline`
-- `Update repository documentation`
-- `Fix convolutional output dimension mismatch`
-- `Configure Git LFS persistence`
+- `feat(cnn): implement baseline convolutional neural network`
+- `test(preprocessing): add unit tests for image preprocessing`
+- `refactor(cnn): restructure convolutional architecture implementation`
+- `feat(augmentation): implement image augmentation pipeline`
+- `docs(readme): update repository documentation`
+- `fix(cnn): resolve convolutional output dimension mismatch`
+- `build(devcontainer): configure Git LFS persistence`
 
 Avoid vague commit messages such as `Update files`, `Changes`, or `Fix stuff`.
 
@@ -164,7 +172,7 @@ Co-authorship is valued and encouraged in this repository.
 
 Use the following commit message format when co-authorship applies:
 
-    Implement baseline convolutional neural network
+    feat(cnn): implement baseline convolutional neural network
 
     Co-authored-by: <Agent Name> <Verified Email Address>
 
