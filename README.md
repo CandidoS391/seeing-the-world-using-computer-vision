@@ -6,6 +6,8 @@ This project explores the application of deep learning to computer vision, with 
 
 Building upon previous work with convolutional architectures, this repository serves as an experimentation environment for investigating image classification, visual feature extraction, architectural design, and model performance.
 
+This project uses the [CIFAR-10 dataset](https://www.kaggle.com/datasets/pankrzysiu/cifar10-python), in which images are categorized into ten distinct classes, consisting of 60,000 RGB images with a resolution of 32 × 32 pixels. The primary objective is to investigate the effectiveness of convolutional neural networks (CNNs) in image classification, with an emphasis on architectural design, visual feature extraction, data augmentation, and model performance.
+
 ## Objectives
 
 - Implement and evaluate convolutional neural network architectures.
