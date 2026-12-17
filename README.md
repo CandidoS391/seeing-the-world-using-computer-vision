@@ -146,3 +146,10 @@ Kaggle, and experiments on learned visual features are future work.
 ## Authorship
 This repository was created and kept up by Candido Seneriches IV with the help of Codex
 - [LinkedIn](https://www.linkedin.com/feed/)
+
+## References
+
+- **CIFAR-10** [Data set]. Created by Alex Krizhevsky, Vinod Nair, and
+  Geoffrey Hinton. Recommended citation for the dataset is Alex Krizhevsky,
+  *Learning Multiple Layers of Features from Tiny Images*, technical report,
+  University of Toronto, 2009, Chapter 3. [Official dataset page][cifar]
