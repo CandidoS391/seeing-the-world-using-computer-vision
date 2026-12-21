@@ -3,7 +3,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from src.training import fit
+from src.training import BestValidationCheckpoint, EpochMetrics, fit
 
 
 def test_fit_updates_weights_and_validates_without_gradients():
@@ -15,6 +15,7 @@ def test_fit_updates_weights_and_validates_without_gradients():
     )
     optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
     modes = []
+    callbacks = []
     criterion = nn.CrossEntropyLoss()
 
     def loss_fn(logits, labels):
@@ -22,12 +23,19 @@ def test_fit_updates_weights_and_validates_without_gradients():
         return criterion(logits, labels)
 
     history = fit(
-        model, loader, loss_fn, optimizer, epochs=2, validation_batches=loader
+        model, loader, loss_fn, optimizer, epochs=2, validation_batches=loader,
+        on_epoch_end=lambda *metrics: callbacks.append(metrics),
     )
 
     assert modes == ([(True, True)] * 2 + [(False, False)] * 2) * 2
     assert not torch.equal(starting_weights, model[1].weight)
     assert len(history["train"]) == len(history["validation"]) == 2
+    assert callbacks == [
+        (epoch, train, validation)
+        for epoch, (train, validation) in enumerate(
+            zip(history["train"], history["validation"]), start=1
+        )
+    ]
     assert history["validation"][-1].accuracy == pytest.approx(1 / 3)
     with torch.no_grad():
         images, labels = loader.dataset.tensors
@@ -40,3 +48,31 @@ def test_fit_rejects_empty_batches():
     optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
     with pytest.raises(ValueError, match="at least one sample"):
         fit(model, [], nn.CrossEntropyLoss(), optimizer)
+
+
+def test_checkpoint_keeps_weights_from_earliest_minimum_validation_loss(tmp_path):
+    model = nn.Linear(1, 2)
+    path = tmp_path / "checkpoints" / "best.pt"
+    checkpoint = BestValidationCheckpoint(model, path, metadata={"seed": 42})
+
+    for epoch, loss in enumerate([1.0, 0.5, 0.5, 0.7, float("nan")], start=1):
+        with torch.no_grad():
+            model.weight.fill_(epoch)
+        checkpoint(epoch, EpochMetrics(0.1, 1.0), EpochMetrics(loss, epoch / 5))
+
+    result = torch.load(path, map_location="cpu", weights_only=True)
+    assert result["epoch"] == checkpoint.best_epoch == 2
+    assert result["validation_loss"] == checkpoint.best_loss == 0.5
+    assert result["validation_accuracy"] == 0.4
+    assert result["metadata"] == {"seed": 42}
+    torch.testing.assert_close(
+        result["model_state_dict"]["weight"], torch.full_like(model.weight, 2)
+    )
+
+
+def test_checkpoint_requires_validation_metrics(tmp_path):
+    path = tmp_path / "best.pt"
+    checkpoint = BestValidationCheckpoint(nn.Linear(1, 2), path)
+    with pytest.raises(ValueError, match="requires validation"):
+        checkpoint(1, EpochMetrics(0.1, 1.0), None)
+    assert not path.exists()

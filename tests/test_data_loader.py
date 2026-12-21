@@ -3,10 +3,12 @@ import pickle
 
 import numpy as np
 import pytest
+import torch
 from PIL import Image
 from torchvision.datasets import CIFAR10
+from torchvision.transforms import RandomHorizontalFlip
 
-from src.data_loader import load_cifar10
+from src.data_loader import load_cifar10, prepare_cifar10_splits
 from src.preprocessing import build_transforms
 
 
@@ -68,3 +70,77 @@ def test_load_cifar10_rejects_corrupt_offline_cache(cifar_cache):
     (cifar_cache / CIFAR10.base_folder / "data_batch_1").write_bytes(b"corrupt")
     with pytest.raises(RuntimeError, match="corrupted"):
         load_cifar10(root=cifar_cache, download=False)
+
+
+@pytest.fixture
+def split_dataset(monkeypatch):
+    """Supply a training-only CIFAR-like dataset with asymmetric images."""
+    dataset = CIFAR10.__new__(CIFAR10)
+    dataset.data = np.arange(30, dtype=np.uint8)[:, None, None, None] + np.zeros(
+        (30, 32, 32, 3), dtype=np.uint8
+    )
+    dataset.data[:, :, :16, :] += np.array([10, 20, 30], dtype=np.uint8)
+    dataset.targets = np.repeat(np.arange(3), 10).tolist()
+    dataset.classes = ["zero", "one", "two"]
+    dataset.transform = dataset.target_transform = None
+
+    def load(*, train, root, download):
+        assert train is True
+        return dataset
+
+    monkeypatch.setattr("src.data_loader.load_cifar10", load)
+    return dataset
+
+
+def test_cifar10_split_is_seeded_disjoint_and_stratified(split_dataset):
+    first = prepare_cifar10_splits(validation_fraction=0.3, seed=8)
+    repeated = prepare_cifar10_splits(validation_fraction=0.3, seed=8)
+    changed = prepare_cifar10_splits(validation_fraction=0.3, seed=9)
+    train, validation = set(first.train.indices), set(first.validation.indices)
+
+    assert first.train.indices == repeated.train.indices
+    assert first.validation.indices == repeated.validation.indices
+    assert first.validation.indices != changed.validation.indices
+    assert train.isdisjoint(validation)
+    assert train | validation == set(range(len(split_dataset.targets)))
+    targets = np.asarray(split_dataset.targets)
+    np.testing.assert_array_equal(np.bincount(targets[list(train)]), [7, 7, 7])
+    np.testing.assert_array_equal(np.bincount(targets[list(validation)]), [3, 3, 3])
+
+
+def test_cifar10_stats_use_only_selected_training_images(split_dataset):
+    splits = prepare_cifar10_splits(
+        validation_fraction=0.3, train_samples_per_class=2,
+        validation_samples_per_class=1,
+        augmentation=(RandomHorizontalFlip(p=1),),
+    )
+    targets = np.asarray(split_dataset.targets)
+    np.testing.assert_array_equal(
+        np.bincount(targets[splits.train.indices]), [2, 2, 2]
+    )
+    np.testing.assert_array_equal(
+        np.bincount(targets[splits.validation.indices]), [1, 1, 1]
+    )
+    training_pixels = split_dataset.data[splits.train.indices] / 255.0
+    np.testing.assert_allclose(splits.mean, training_pixels.mean(axis=(0, 1, 2)))
+    np.testing.assert_allclose(splits.std, training_pixels.std(axis=(0, 1, 2)))
+
+    valid_index = splits.validation.indices[0]
+    train_index = splits.train.indices[0]
+    validation_image, _ = splits.validation[0]
+    expected = (split_dataset.data[valid_index] / 255.0 - splits.mean) / splits.std
+    torch.testing.assert_close(
+        validation_image, torch.tensor(expected, dtype=torch.float32).permute(2, 0, 1)
+    )
+    train_image, _ = splits.train[0]
+    unaugmented, _ = splits.validation.dataset[train_index]
+    torch.testing.assert_close(train_image, unaugmented.flip(-1))
+    assert splits.train.dataset.data is splits.validation.dataset.data
+    assert split_dataset.transform is None
+
+
+def test_cifar10_split_rejects_unavailable_class_budget(split_dataset):
+    with pytest.raises(ValueError, match="smallest class"):
+        prepare_cifar10_splits(
+            validation_fraction=0.3, validation_samples_per_class=4
+        )
