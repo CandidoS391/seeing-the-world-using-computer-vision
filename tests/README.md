@@ -23,4 +23,11 @@ The CIFAR-10 loader tests create a tiny local cache in Torchvision's expected
 format and exercise partition selection, cache reuse, corruption checks, and
 the transform hook without downloading the dataset.
 
-Run all cells in the baseline notebook for an end-to-end CPU smoke test.
+The split tests also check reproducibility, class balance, training-only
+normalization, and validation transforms. The training tests cover epoch
+callbacks and checkpoint selection when validation loss improves, ties,
+worsens, or becomes non-finite.
+
+Run `baseline_cnn.ipynb` for a synthetic CPU smoke test or run
+`02_baseline_cnn.ipynb` with the `smoke` and `overfit` presets to verify the
+workflow on real CIFAR-10 images.

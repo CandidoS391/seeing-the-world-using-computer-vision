@@ -10,6 +10,21 @@ duplicate checks cover all training images. It also previews resizing,
 normalization, and augmentation using the project's preprocessing functions.
 The official CIFAR-10 test partition stays held out.
 
+## `02_baseline_cnn.ipynb`
+
+Trains the existing baseline CNN on CIFAR-10 and evaluates the selected
+checkpoint on validation data. It fits RGB normalization on the training
+subset, plots loss and accuracy for both splits, and saves the best weights
+by validation loss under the Git-ignored `checkpoints/` directory.
+
+The configuration cell controls the seed, validation fraction, epoch count,
+batch size, Adam learning rate and weight decay, augmentation, and device.
+`smoke` is the default and uses 1,000 training and 300 validation images for
+two epochs. `overfit` uses ten fixed training images, checks training accuracy
+with augmentation disabled, and still uses separate validation images.
+`full` uses the entire stratified split for larger experiments. The official
+test partition is reserved for final evaluation.
+
 ## `baseline_cnn.ipynb`
 
 Runs an end-to-end CPU smoke test of the project's preprocessing, baseline
@@ -27,17 +42,25 @@ with the `.venv` kernel and run all cells. Its first run retrieves the official
 CIFAR-10 archive into the Git-ignored `data/` directory, and later runs reuse the
 verified cache.
 
+Open [02_baseline_cnn.ipynb](02_baseline_cnn.ipynb) in a fresh `.venv` kernel
+and run all cells. The default device setting, `auto`, selects CUDA when
+available and CPU otherwise. Set `device_preference = "cpu"` to force a CPU
+run or `device_preference = "cuda"` to require a CUDA-enabled kernel.
+
 Open [baseline_cnn.ipynb](baseline_cnn.ipynb) in VS Code, select the `.venv`
 Python kernel, and run all cells.
 
 ## In Kaggle
 In Kaggle, make the repository available in the notebook and set
 `project_root` in the import cell to the directory containing `src/`.
-For the CIFAR-10 notebook, set `data_root = Path("/kaggle/working/data")`
+For the CIFAR-10 notebooks, set `data_root = Path("/kaggle/working/data")`
 when downloading with internet enabled. For offline use, set `data_root` to
 the attached directory containing the official extracted
 `cifar-10-batches-py/` folder and set `allow_download = False`. Torchvision
 expects all official batches and metadata in that folder. The EDA itself
 reads only training images and targets.
 Use Kaggle's compatible PyTorch and Torchvision when running future GPU
-experiments. The starter notebook explicitly uses CPU.
+experiments. In the CIFAR-10 baseline notebook, set
+`checkpoint_dir = Path("/kaggle/working/checkpoints")` for writable output.
+Repeatability depends on the PyTorch version and hardware. The synthetic
+starter notebook explicitly uses CPU.

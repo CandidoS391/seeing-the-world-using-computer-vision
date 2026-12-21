@@ -64,6 +64,7 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 ├── requirements.txt
 ├── notebooks/
 │   ├── 01_exploratory_data_analysis.ipynb
+│   ├── 02_baseline_cnn.ipynb
 │   ├── README.md
 │   └── baseline_cnn.ipynb
 ├── report/
@@ -89,8 +90,8 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
   training loop, and classification metrics.
 - `tests/` verifies dataset loading with a local fixture and checks transforms,
   model outputs, training, and evaluation with synthetic inputs.
-- `notebooks/` contains the CIFAR-10 training-set exploration and a synthetic
-  CPU smoke test of the classification pipeline.
+- `notebooks/` contains CIFAR-10 exploration, baseline training and validation
+  on CIFAR-10, and a synthetic CPU smoke test of the classification pipeline.
 - `.devcontainer/` defines the Codespaces environment.
 - `report/` is reserved for the technical report.
 
@@ -135,13 +136,27 @@ the official test partition held out for final evaluation. See
 
 [cifar]: https://www.cs.toronto.edu/~kriz/cifar.html
 
+## CIFAR-10 Baseline Experiment
+
+The baseline experiment notebook defaults to a short run on stratified
+subsets of CIFAR-10. It also provides a ten-image overfit check and a full-split
+preset for later experiments. The default 90/10 split comes entirely from the
+official training partition. The notebook computes normalization on the
+selected training images, uses deterministic validation preprocessing, and
+keeps the official test partition held out for final evaluation.
+
+The notebook plots training and validation loss and accuracy, saves the
+checkpoint with the lowest validation loss, and reloads it for validation
+metrics. It supports CPU and CUDA. [CIFAR-10 baseline notebook](notebooks/02_baseline_cnn.ipynb)
+
 ## Project Status
 
 This project is currently in its initial development phase. Additional documentation, implementations, datasets, and experimental results will be introduced as the project progresses.
 
 The CPU baseline, reusable pipeline, tests, starter notebook, and CIFAR-10
-training-set EDA are available. CIFAR-10 model training, GPU experiments on
-Kaggle, and experiments on learned visual features are future work.
+training-set EDA are available. The CIFAR-10 baseline workflow supports bounded
+CPU runs. Full-scale training, GPU experiments on Kaggle, and experiments on
+learned visual features are future work.
 
 ## Authorship
 This repository was created and kept up by Candido Seneriches IV with the help of Codex
