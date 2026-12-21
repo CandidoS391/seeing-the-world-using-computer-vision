@@ -2,6 +2,9 @@
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from math import isfinite
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import torch
 from torch import Tensor, nn
@@ -14,6 +17,54 @@ class EpochMetrics:
 
     loss: float
     accuracy: float
+
+
+class BestValidationCheckpoint:
+    """Save weights when validation loss improves, keeping the earliest tie.
+
+    Create one instance per run. Optional metadata should use plain Python
+    values so the checkpoint can be loaded with `weights_only=True`.
+    """
+
+    def __init__(
+        self, model: nn.Module, path: str | Path, *, metadata: dict | None = None
+    ) -> None:
+        self.model = model
+        self.path = Path(path)
+        self.metadata = metadata
+        self.best_epoch: int | None = None
+        self.best_loss = float("inf")
+
+    def __call__(
+        self, epoch: int, train: EpochMetrics, validation: EpochMetrics | None
+    ) -> None:
+        """Save the current model and epoch metrics after a qualifying epoch."""
+        if validation is None:
+            raise ValueError("checkpoint selection requires validation metrics")
+        if not isfinite(validation.loss) or validation.loss >= self.best_loss:
+            return
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=self.path.parent, delete=False) as temporary:
+            temporary_path = Path(temporary.name)
+        try:
+            torch.save(
+                {
+                    "model_state_dict": self.model.state_dict(),
+                    "epoch": epoch,
+                    "train_loss": train.loss,
+                    "train_accuracy": train.accuracy,
+                    "validation_loss": validation.loss,
+                    "validation_accuracy": validation.accuracy,
+                    "metadata": self.metadata,
+                },
+                temporary_path,
+            )
+            temporary_path.replace(self.path)
+        finally:
+            temporary_path.unlink(missing_ok=True)
+        self.best_epoch = epoch
+        self.best_loss = validation.loss
 
 
 def _run_epoch(
@@ -61,13 +112,17 @@ def fit(
     epochs: int = 1,
     device: str | torch.device = "cpu",
     validation_batches: Iterable[tuple[Tensor, Tensor]] | None = None,
+    on_epoch_end: (
+        Callable[[int, EpochMetrics, EpochMetrics | None], None] | None
+    ) = None,
 ) -> dict[str, list[EpochMetrics]]:
     """Train and return one metric record per epoch for each provided split.
 
     Use re-iterable batches such as DataLoaders. Each batch contains images
     (N, C, H, W) and integer class indices (N,). The loss function should
     return a scalar batch mean. Move the model and any loss-module buffers to
-    the selected device before creating the optimizer.
+    the selected device before creating the optimizer. If supplied,
+    on_epoch_end receives the one-based epoch and its metric records.
     """
     if epochs < 1:
         raise ValueError("epochs must be positive")
@@ -76,12 +131,13 @@ def fit(
     if validation_batches is not None:
         history["validation"] = []
 
-    for _ in range(epochs):
-        history["train"].append(
-            _run_epoch(model, train_batches, loss_fn, device, optimizer)
-        )
+    for epoch in range(1, epochs + 1):
+        train_metrics = _run_epoch(model, train_batches, loss_fn, device, optimizer)
+        history["train"].append(train_metrics)
+        validation_metrics = None
         if validation_batches is not None:
-            history["validation"].append(
-                _run_epoch(model, validation_batches, loss_fn, device)
-            )
+            validation_metrics = _run_epoch(model, validation_batches, loss_fn, device)
+            history["validation"].append(validation_metrics)
+        if on_epoch_end is not None:
+            on_epoch_end(epoch, train_metrics, validation_metrics)
     return history
