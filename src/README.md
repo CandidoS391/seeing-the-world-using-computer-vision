@@ -1,34 +1,144 @@
 # Python Modules
 
-This directory houses the reusable Python code needed for this project (Seeing the World Using Computer Vision).
+This directory contains the reusable Python code for **Seeing the World Using
+Computer Vision**. The modules cover dataset loading, preprocessing, the
+baseline CNN, training, and evaluation.
 
-- `data_loader.py` exposes `load_cifar10`. The default opens the official
-  training split in the repository's `data/` cache. Set `train=False` for the
-  official test split, pass `transform` to preprocess images on access, or
-  set `download=False` to require an existing cache. Torchvision verifies
-  the cached files and returns RGB PIL images and integer labels by default.
-  `prepare_cifar10_splits` creates seeded, stratified subsets of the official
-  training partition, with an optional per-class limit for each subset. It
-  computes RGB means and population standard deviations on the selected
-  training images in batches, uses unit scale for a constant channel, and
-  applies augmentation only to the training view.
-- `preprocessing.py` builds training and evaluation transforms. Feed PIL RGB or
-  grayscale images and specify resize dimensions as (height, width). Standard
-  8-bit images become float tensors in (channels, height, width) order.
-  Configure augmentations for training and use the same normalization for
-  each split. For real data, estimate normalization statistics on the training split.
-- `model.py` defines `BaselineCNN`. It takes batched images (N, C, H, W),
-  with H and W at least four, and returns raw logits (N, num_classes).
-- `training.py` exposes `fit`. Move the model and any loss-module buffers to the
-  chosen device before creating the optimizer. Pass re-iterable loaders yielding
-  image batches and integer class indices shaped (N,). Use a scalar batch-mean
-  loss, such as default cross-entropy. The history holds one loss and accuracy
-  record per epoch for training and for validation when a validation loader is supplied.
-  Pass `BestValidationCheckpoint` as `on_epoch_end` to save the weights from
-  the first epoch with the lowest finite validation loss. The saved file also
-  contains epoch metrics and optional run metadata. Optimizer state is outside
-  the checkpoint format.
-- `evaluation.py` exposes `evaluate` for a classifier on the selected device
-  and `classification_metrics` for existing predictions. Pass an explicit label
-  order to keep the confusion matrix axes consistent across runs. Undefined
-  per-class precision, recall, and F1 contribute zero to the macro averages.
+## Run the project workflow
+
+From the repository root, use the `.venv` Python kernel to run
+[02_baseline_cnn.ipynb](../notebooks/02_baseline_cnn.ipynb). The notebook prepares
+CIFAR-10 training and validation subsets, feeds their batches to the baseline
+CNN, and passes validation metrics to the checkpoint selector. It plots the
+training history and reloads the selected weights to report validation scores.
+The default `smoke` preset runs two epochs on small CIFAR-10 subsets. The
+[synthetic baseline notebook](../notebooks/baseline_cnn.ipynb) exercises the same
+core workflow without a dataset download.
+
+## Run modules individually
+
+Use Python imports to call these modules' functions and classes. From the
+repository root, start `.venv/bin/python` and run any example below in a fresh
+Python session. You can also copy an example into a notebook cell. To check
+the CNN module in isolation, run `.venv/bin/python -m pytest tests/test_model.py`.
+See the [test README](../tests/README.md) for the other module-specific commands.
+
+### `data_loader.py`
+
+`load_cifar10` opens the official CIFAR-10 training partition by default.
+Torchvision checks the cache under `data/` and can download the archive if
+needed. Each item is an RGB PIL image and an integer class index unless you
+supply an image transform. Reserve `load_cifar10(train=False)` for final
+evaluation on the official test partition.
+
+`prepare_cifar10_splits` creates reproducible, stratified training and validation
+subsets from the official training partition. It computes RGB means and
+population standard deviations in batches using only the selected training
+images. A constant channel uses unit scale. Both subsets share those
+normalization values, while optional augmentation applies only to training.
+Use per-class limits for a quick run. This example requires the existing
+CIFAR-10 cache because it sets `download=False`.
+
+```python
+from src.data_loader import prepare_cifar10_splits
+
+splits = prepare_cifar10_splits(
+    download=False, train_samples_per_class=2, validation_samples_per_class=1
+)
+image, label = splits.train[0]
+print(len(splits.train), len(splits.validation), image.shape, label)
+```
+
+### `preprocessing.py`
+
+`build_transforms` returns separate training and evaluation transforms. Both
+resize PIL images to the requested height and width, convert standard 8-bit
+images to floating-point tensors in `(C, H, W)` order, and optionally apply
+channel-wise normalization. Supply one mean and standard deviation per
+channel. The training transform applies the supplied PIL augmentations before
+resizing. The evaluation transform gives consistent input for validation
+and final evaluation.
+
+```python
+from PIL import Image
+from src.preprocessing import build_transforms
+
+_, evaluation_transform = build_transforms((16, 24))
+image = Image.new("RGB", (32, 32), color="red")
+print(evaluation_transform(image).shape)  # torch.Size([3, 16, 24])
+```
+
+### `model.py`
+
+`BaselineCNN` uses two convolution, ReLU, and max-pooling blocks. Global
+average pooling reduces each feature map to one value, and a linear layer
+maps those features to class logits. Configure the input channels and class
+count when you instantiate the model. Inputs have shape `(N, C, H, W)` with
+height and width of at least four. Outputs have shape `(N, num_classes)`.
+Pass the raw logits directly to cross-entropy during training.
+
+```python
+import torch
+from src.model import BaselineCNN
+
+model = BaselineCNN(in_channels=3, num_classes=10).eval()
+with torch.inference_mode():
+    logits = model(torch.zeros(2, 3, 32, 32))
+print(logits.shape)  # torch.Size([2, 10])
+```
+
+### `training.py`
+
+`fit` runs the training loop with a caller-provided optimizer and scalar
+batch-mean loss. Give it a re-iterable collection of image batches and
+integer class labels. Move the model and any loss-module buffers to the
+chosen device before creating the optimizer. The returned history records
+mean loss and accuracy per epoch. If you provide validation batches, `fit`
+records the same metrics without gradients.
+
+The optional `on_epoch_end` callback receives the epoch number and its
+metrics. The CIFAR-10 notebook uses `BestValidationCheckpoint` to save the
+weights and metrics for the lowest finite validation loss, keeping the
+earlier epoch on a tie. Checkpoints also support optional metadata. They
+contain model weights for evaluation and omit optimizer state.
+
+```python
+import torch
+from torch import nn
+from src.model import BaselineCNN
+from src.training import fit
+
+model = BaselineCNN(in_channels=3, num_classes=2)
+optimizer = torch.optim.SGD(model.parameters(), lr=0.01)
+batches = [(torch.randn(4, 3, 8, 8), torch.tensor([0, 1, 0, 1]))]
+history = fit(model, batches, nn.CrossEntropyLoss(), optimizer, epochs=1)
+print(history["train"][0])
+```
+
+### `evaluation.py`
+
+`evaluate` runs a model on the chosen device in inference mode, converts
+its logits to predicted class indices, and restores the model's previous
+training or evaluation mode afterward. It delegates scoring to
+`classification_metrics`, which you can call directly when you already have
+predictions.
+
+The report includes accuracy, macro precision, recall, and F1, plus a
+confusion matrix with true labels in rows and predicted labels in columns.
+Pass explicit labels in the desired order to keep both matrix axes consistent
+across experiments. Undefined per-class scores contribute zero to the macro
+averages.
+
+```python
+from src.evaluation import classification_metrics
+
+metrics = classification_metrics([0, 1, 1], [0, 0, 1], labels=[0, 1])
+print(metrics["accuracy"])
+print(metrics["confusion_matrix"])
+```
+
+### `__init__.py`
+
+This file marks `src` as a Python package and provides its package docstring.
+`import src` loads the package. Import the function or class you need from
+its module, such as `from src.model import BaselineCNN`.
