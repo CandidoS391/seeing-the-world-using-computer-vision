@@ -1,4 +1,6 @@
-# Reusable computer vision modules
+# Python Modules
+
+This directory houses the reusable Python code needed for this project (Seeing the World Using Computer Vision).
 
 - `data_loader.py` exposes `load_cifar10`. The default opens the official
   training split in the repository's `data/` cache. Set `train=False` for the
