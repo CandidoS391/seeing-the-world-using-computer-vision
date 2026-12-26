@@ -17,6 +17,12 @@ checkpoint on validation data. It fits RGB normalization on the training
 subset, plots loss and accuracy for both splits, and saves the best weights
 by validation loss under the Git-ignored `checkpoints/` directory.
 
+The notebook counts trainable parameters before fitting. After reloading
+the selected checkpoint, it reports overall accuracy and macro scores,
+displays a per-class validation table and confusion matrix, and shows the
+first mistake for each true class with errors. The gallery reverses the
+training normalization and labels each image with its true and predicted class.
+
 The configuration cell controls the seed, validation fraction, epoch count,
 batch size, Adam learning rate and weight decay, augmentation, and device.
 `smoke` is the default and uses 1,000 training and 300 validation images for
