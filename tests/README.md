@@ -7,7 +7,7 @@ Run any of these commands from the repository root.
 | All unit tests | `.venv/bin/python -m pytest` |
 | CIFAR-10 data loader | `.venv/bin/python -m pytest tests/test_data_loader.py` |
 | Evaluation | `.venv/bin/python -m pytest tests/test_evaluation.py` |
-| Baseline CNN | `.venv/bin/python -m pytest tests/test_model.py` |
+| Baseline and improved CNNs | `.venv/bin/python -m pytest tests/test_model.py` |
 | Image preprocessing | `.venv/bin/python -m pytest tests/test_preprocessing.py` |
 | Training | `.venv/bin/python -m pytest tests/test_training.py` |
 
@@ -32,6 +32,11 @@ The split tests also check reproducibility, class balance, training-only
 normalization, and validation transforms. The training tests cover epoch
 callbacks and checkpoint selection when validation loss improves, ties,
 worsens, or becomes non-finite.
+
+Model tests cover RGB and grayscale inputs, spatial dimensions, and output
+shapes. ImprovedCNN checks also exercise the pooling stages, dropout settings,
+batch normalization updates, evaluation repeatability, and finite gradients.
+Run `03_improved_cnn.ipynb` in `smoke` mode to compare both CNNs on CIFAR-10.
 
 Run `baseline_cnn.ipynb` for a synthetic CPU smoke test or run
 `02_baseline_cnn.ipynb` with the `smoke` and `overfit` presets to verify the
