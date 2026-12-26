@@ -65,6 +65,7 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 ├── notebooks/
 │   ├── 01_exploratory_data_analysis.ipynb
 │   ├── 02_baseline_cnn.ipynb
+│   ├── 03_improved_cnn.ipynb
 │   ├── README.md
 │   └── baseline_cnn.ipynb
 ├── report/
@@ -86,12 +87,12 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
     └── test_training.py
 ```
 
-- `src/` contains the CIFAR-10 loader, image transforms, baseline CNN,
+- `src/` contains the CIFAR-10 loader, image transforms, both CNNs,
   training loop, and classification metrics.
 - `tests/` verifies dataset loading with a local fixture and checks transforms,
   model outputs, training, and evaluation with synthetic inputs.
-- `notebooks/` contains CIFAR-10 exploration, baseline training and validation
-  on CIFAR-10, and a synthetic CPU smoke test of the classification pipeline.
+- `notebooks/` contains CIFAR-10 exploration, baseline training, a comparison
+  of the two CNNs, and a synthetic CPU smoke test of the classification pipeline.
 - `.devcontainer/` defines the Codespaces environment.
 - `report/` is reserved for the technical report.
 
@@ -152,12 +153,28 @@ and per-class and macro precision, recall, and F1. A confusion matrix and a
 gallery of labeled mistakes show how the selected model performs on validation
 images. The notebook supports CPU and CUDA. [CIFAR-10 baseline notebook](notebooks/02_baseline_cnn.ipynb)
 
+## Comparing the CNNs
+
+The comparison notebook trains both models on the same stratified CIFAR-10
+subsets with matched batches, augmentation, optimizer settings, and epoch
+budgets. It compares validation metrics at each model's lowest validation loss.
+The official test partition stays held out. [CNN comparison notebook](notebooks/03_improved_cnn.ipynb)
+
+One two-epoch CPU smoke run used 1,000 training and 300 validation images with
+seed 42. Fit time includes loading batches, validation, and checkpoint writes.
+These measurements describe the bounded run and depend on the hardware.
+
+| Model | Trainable parameters | Fit time | Validation accuracy | Macro F1 |
+| --- | ---: | ---: | ---: | ---: |
+| BaselineCNN | 5,418 | 3.13 s | 22.00% | 0.1730 |
+| ImprovedCNN | 72,954 | 6.83 s | 28.67% | 0.2464 |
+
 ## Project Status
 
 This project is currently in its initial development phase. Additional documentation, implementations, datasets, and experimental results will be introduced as the project progresses.
 
 The CPU baseline, reusable pipeline, tests, starter notebook, and CIFAR-10
-training-set EDA are available. The CIFAR-10 baseline workflow supports bounded
+training-set EDA are available. The two-model comparison supports bounded
 CPU runs. Full-scale training, GPU experiments on Kaggle, and experiments on
 learned visual features are future work.
 
