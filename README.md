@@ -66,6 +66,7 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 │   ├── 01_exploratory_data_analysis.ipynb
 │   ├── 02_baseline_cnn.ipynb
 │   ├── 03_improved_cnn.ipynb
+│   ├── 04_residual_cnn.ipynb
 │   ├── README.md
 │   └── baseline_cnn.ipynb
 ├── report/
@@ -87,12 +88,12 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
     └── test_training.py
 ```
 
-- `src/` contains the CIFAR-10 loader, image transforms, both CNNs,
+- `src/` contains the CIFAR-10 loader, image transforms, three CNNs,
   training loop, and classification metrics.
 - `tests/` verifies dataset loading with a local fixture and checks transforms,
   model outputs, training, and evaluation with synthetic inputs.
-- `notebooks/` contains CIFAR-10 exploration, baseline training, a comparison
-  of the two CNNs, and a synthetic CPU smoke test of the classification pipeline.
+- `notebooks/` contains CIFAR-10 exploration, baseline training, CNN
+  comparisons, and a synthetic CPU smoke test of the classification pipeline.
 - `.devcontainer/` defines the Codespaces environment.
 - `report/` is reserved for the technical report.
 
@@ -169,12 +170,34 @@ These measurements describe the bounded run and depend on the hardware.
 | BaselineCNN | 5,418 | 3.13 s | 22.00% | 0.1730 |
 | ImprovedCNN | 72,954 | 6.83 s | 28.67% | 0.2464 |
 
+### Residual CNN comparison
+
+The [three-model notebook](notebooks/04_residual_cnn.ipynb) reruns both
+classifiers alongside ResidualCNN. Its first residual block adds the input
+directly. Two stride-2 blocks use learned 1×1 projections to match spatial
+dimensions and channel counts. ResidualCNN has about 7% more trainable
+parameters than ImprovedCNN.
+
+The following CPU run used seed 42, 1,000 training images, 300 validation
+images, and two epochs per model. Each model saw the same augmented batches
+and used Adam with a learning rate of 0.003. All three reached their lowest
+validation loss at epoch 2. Precision, recall, and F1 are macro averages.
+
+| Model | Parameters | Fit time | Validation loss | Accuracy | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BaselineCNN | 5,418 | 2.03 s | 2.1096 | 22.00% | 0.3999 | 0.2200 | 0.1730 |
+| ImprovedCNN | 72,954 | 5.08 s | 1.8816 | 28.67% | 0.3386 | 0.2867 | 0.2464 |
+| ResidualCNN | 78,042 | 6.41 s | 1.9497 | 27.00% | 0.2783 | 0.2700 | 0.2340 |
+
+These short runs verify the pipeline. They cannot establish which model
+will perform best after full training.
+
 ## Project Status
 
 This project is currently in its initial development phase. Additional documentation, implementations, datasets, and experimental results will be introduced as the project progresses.
 
 The CPU baseline, reusable pipeline, tests, starter notebook, and CIFAR-10
-training-set EDA are available. The two-model comparison supports bounded
+training-set EDA are available. Both comparison notebooks support bounded
 CPU runs. Full-scale training, GPU experiments on Kaggle, and experiments on
 learned visual features are future work.
 
