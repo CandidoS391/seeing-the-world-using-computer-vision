@@ -2,7 +2,7 @@
 
 This directory contains the reusable Python code for **Seeing the World Using
 Computer Vision**. The modules cover dataset loading, preprocessing, the
-baseline CNN, training, and evaluation.
+baseline and improved CNNs, training, and evaluation.
 
 ## Run the project workflow
 
@@ -76,6 +76,20 @@ maps those features to class logits. Configure the input channels and class
 count when you instantiate the model. Inputs have shape `(N, C, H, W)` with
 height and width of at least four. Outputs have shape `(N, num_classes)`.
 Pass the raw logits directly to cross-entropy during training.
+
+`ImprovedCNN(in_channels=3, num_classes=10, dropout=0.3)` accepts the same
+batch layout and returns raw logits. Each of its three blocks applies two
+padded 3×3 convolutions, each followed by batch normalization and ReLU,
+then 2×2 max pooling. The blocks produce 16, 32, and 64 channels. Three
+pooling steps reduce 32×32 inputs to 4×4 feature maps and require input
+height and width of at least eight pixels.
+
+The extra convolutions increase computation and let the model learn more
+features before each downsampling step. Global average pooling produces 64
+features per image. Dropout masks 30% of these features on average during
+training. Evaluation uses batch normalization's running statistics and
+disables dropout. Both models work with the existing training and evaluation
+functions. [Comparison notebook](../notebooks/03_improved_cnn.ipynb)
 
 ```python
 import torch
