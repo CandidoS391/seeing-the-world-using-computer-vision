@@ -123,17 +123,29 @@ training or evaluation mode afterward. It delegates scoring to
 `classification_metrics`, which you can call directly when you already have
 predictions.
 
-The report includes accuracy, macro precision, recall, and F1, plus a
-confusion matrix with true labels in rows and predicted labels in columns.
+The report includes overall accuracy, macro precision, recall, and F1, plus
+a confusion matrix with true labels in rows and predicted labels in columns.
+The `per_class` dictionary maps each class label to its support (number of
+true examples), accuracy, precision, recall, and F1. Class accuracy measures
+the fraction of true examples correctly classified, which equals recall.
 Pass explicit labels in the desired order to keep both matrix axes consistent
 across experiments. Undefined per-class scores contribute zero to the macro
 averages.
+
+`plot_confusion_matrix` accepts either report. For an error gallery, call
+`evaluate(..., collect_errors=True)` to retain one CPU image per true class
+with mistakes. Pass that report to `plot_misclassified_images` with the
+training `mean` and `std` if the images were normalized. Both plots accept
+`class_names` in report label order and return Matplotlib figures. Use
+`count_trainable_parameters(model)` to count scalar parameters with gradients
+enabled, excluding frozen weights and buffers.
 
 ```python
 from src.evaluation import classification_metrics
 
 metrics = classification_metrics([0, 1, 1], [0, 0, 1], labels=[0, 1])
 print(metrics["accuracy"])
+print(metrics["per_class"][1])
 print(metrics["confusion_matrix"])
 ```
 
