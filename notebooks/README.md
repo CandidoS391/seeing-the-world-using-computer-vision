@@ -31,6 +31,25 @@ with augmentation disabled, and still uses separate validation images.
 `full` uses the entire stratified split for larger experiments. The official
 test partition is reserved for final evaluation.
 
+## `03_improved_cnn.ipynb`
+
+Run [the comparison notebook](03_improved_cnn.ipynb) in a fresh kernel.
+The default `smoke` preset trains both CNNs for two epochs on the same
+1,000 training and 300 validation images. The `full` preset uses the entire
+training and validation split. Set the device and paths as in notebook 02.
+On Kaggle, choose a writable `checkpoint_dir` for both experiments.
+
+One shared split supplies training-only normalization. Fresh, identically
+seeded loaders reproduce the batch order for each model. Keep at least one
+training worker so dropout and augmentation consume separate random streams.
+The notebook saves separate checkpoints by architecture, mode, and seed.
+Rerunning a configuration replaces its previous checkpoints.
+
+The comparison table reports trainable parameters, elapsed fit time,
+selected epoch, validation loss, accuracy, and macro scores. Timing includes
+batch loading, validation, and checkpoint writes. Inspect the learning curves,
+per-class metrics, confusion matrices, and labeled errors for each model.
+
 ## `baseline_cnn.ipynb`
 
 Runs an end-to-end CPU smoke test of the project's preprocessing, baseline
