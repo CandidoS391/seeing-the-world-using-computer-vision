@@ -50,6 +50,22 @@ selected epoch, validation loss, accuracy, and macro scores. Timing includes
 batch loading, validation, and checkpoint writes. Inspect the learning curves,
 per-class metrics, confusion matrices, and labeled errors for each model.
 
+## `04_residual_cnn.ipynb`
+
+Run [the residual comparison](04_residual_cnn.ipynb) in a fresh kernel
+to train BaselineCNN, ImprovedCNN, and ResidualCNN from scratch. The default
+`smoke` preset uses the same two-epoch budget, 1,000 training images, and
+300 validation images as notebook 03. All three runs share the split,
+normalization, batch order, augmentation sequence, and Adam settings.
+The official test set stays held out.
+
+Each model reloads its lowest-validation-loss checkpoint. Files use the
+`three_way_` prefix to keep them separate from notebook 03. Compare parameter
+counts, fit times, learning curves, and validation metrics, then inspect
+each model's confusion matrix and labeled mistakes. Depth and downsampling
+also vary across models, so this experiment cannot isolate the effect of
+shortcuts alone.
+
 ## `baseline_cnn.ipynb`
 
 Runs an end-to-end CPU smoke test of the project's preprocessing, baseline
