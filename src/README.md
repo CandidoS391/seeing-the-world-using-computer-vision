@@ -2,7 +2,7 @@
 
 This directory contains the reusable Python code for **Seeing the World Using
 Computer Vision**. The modules cover dataset loading, preprocessing, the
-baseline and improved CNNs, training, and evaluation.
+baseline, improved, and residual CNNs, training, and evaluation.
 
 ## Run the project workflow
 
@@ -90,6 +90,22 @@ features per image. Dropout masks 30% of these features on average during
 training. Evaluation uses batch normalization's running statistics and
 disables dropout. Both models work with the existing training and evaluation
 functions. [Comparison notebook](../notebooks/03_improved_cnn.ipynb)
+
+`ResidualBlock(in_channels, out_channels, stride=1)` computes
+`ReLU(F(x) + shortcut(x))`. The residual branch applies two normalized
+3×3 convolutions with a ReLU between them. When shape is unchanged, the
+identity shortcut passes the input directly to the sum, giving gradients
+a direct path through active outputs. A change in stride or channel count
+uses a 1×1 convolution with matching stride and batch normalization instead.
+
+`ResidualCNN(3, 10, dropout=0.3)` starts with a 16-channel convolution,
+batch normalization, and ReLU. One identity block and two stride-2 projection
+blocks produce 16×32×32, 32×16×16, and 64×8×8 features on CIFAR-10.
+Global average pooling, dropout, and a linear layer produce ten logits.
+The model has 78,042 trainable parameters, about 7% more than ImprovedCNN.
+The extra convolutions and larger final feature maps increase computation.
+Use `ResidualCNN` in place of `BaselineCNN` below or run the
+[three-model comparison](../notebooks/04_residual_cnn.ipynb).
 
 ```python
 import torch
