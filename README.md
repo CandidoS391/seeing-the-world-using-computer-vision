@@ -147,7 +147,10 @@ keeps the official test partition held out for final evaluation.
 
 The notebook plots training and validation loss and accuracy, saves the
 checkpoint with the lowest validation loss, and reloads it for validation
-metrics. It supports CPU and CUDA. [CIFAR-10 baseline notebook](notebooks/02_baseline_cnn.ipynb)
+metrics. It reports trainable parameter count, overall and per-class accuracy,
+and per-class and macro precision, recall, and F1. A confusion matrix and a
+gallery of labeled mistakes show how the selected model performs on validation
+images. The notebook supports CPU and CUDA. [CIFAR-10 baseline notebook](notebooks/02_baseline_cnn.ipynb)
 
 ## Project Status
 
