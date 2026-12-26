@@ -19,6 +19,11 @@ The tests use synthetic PIL images and tensors to check resize dimensions,
 channel order, normalization, training-only augmentation, model output shapes,
 parameter updates, validation without gradients, and multiclass metrics.
 
+Evaluation tests cover imbalanced and missing classes, confusion matrix
+orientation, normalized RGB and grayscale error galleries, perfect predictions,
+and parameter counts with frozen layers. Run the plotting tests headlessly
+with `MPLBACKEND=Agg .venv/bin/python -m pytest tests/test_evaluation.py`.
+
 The CIFAR-10 loader tests create a tiny local cache in Torchvision's expected
 format and exercise partition selection, cache reuse, corruption checks, and
 the transform hook without downloading the dataset.
