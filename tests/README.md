@@ -21,6 +21,11 @@ The tests use synthetic PIL images and tensors to check resize dimensions,
 channel order, normalization, training-only augmentation, model output shapes,
 parameter updates, validation without gradients, and multiclass metrics.
 
+Run `.venv/bin/python -m pytest tests/test_preprocessing.py tests/test_data_loader.py`
+to check augmentation policies and split isolation. The tests cover seeded
+repeatability, RGB shape and normalization, clean validation transforms,
+RandAugment parameter bounds, and shared indices without dataset mutation.
+
 Evaluation tests cover imbalanced and missing classes, confusion matrix
 orientation, normalized RGB and grayscale error galleries, perfect predictions,
 and parameter counts with frozen layers. Run the plotting tests headlessly

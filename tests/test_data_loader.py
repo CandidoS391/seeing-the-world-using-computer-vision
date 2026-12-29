@@ -8,7 +8,9 @@ from PIL import Image
 from torchvision.datasets import CIFAR10
 from torchvision.transforms import RandomHorizontalFlip
 
-from src.data_loader import load_cifar10, prepare_cifar10_splits
+from src.data_loader import (
+    load_cifar10, prepare_cifar10_splits, with_training_augmentation,
+)
 from src.preprocessing import build_transforms
 
 
@@ -144,3 +146,16 @@ def test_cifar10_split_rejects_unavailable_class_budget(split_dataset):
         prepare_cifar10_splits(
             validation_fraction=0.3, validation_samples_per_class=4
         )
+
+
+def test_training_view_preserves_indices_normalization_and_validation(split_dataset):
+    base = prepare_cifar10_splits(validation_fraction=0.3)
+    original, label = base.train[0]
+    flipped = with_training_augmentation(base, (RandomHorizontalFlip(p=1),))
+    assert flipped.train.dataset.data is base.train.dataset.data
+    assert flipped.train.indices == base.train.indices
+    assert flipped.validation is base.validation
+    assert (flipped.mean, flipped.std) == (base.mean, base.std)
+    assert flipped.train[0][1] == label
+    torch.testing.assert_close(flipped.train[0][0], original.flip(-1))
+    torch.testing.assert_close(base.train[0][0], original)
