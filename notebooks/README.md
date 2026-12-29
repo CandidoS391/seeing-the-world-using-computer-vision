@@ -1,5 +1,32 @@
 # Experiment notebooks
 
+## Training controls
+
+Use the configuration cell in notebooks 02–04. The synthetic starter uses
+the same controls in its training cell and keeps snapshots in memory.
+Run all cells in a fresh kernel after changing settings.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `schedule` | `None` | Keep the initial rate, use `"plateau"` for ReduceLROnPlateau, or use `"cosine"` for CosineAnnealingLR. |
+| `plateau_patience`, `factor` | `2`, `0.5` | After more than two consecutive bad epochs under PyTorch's plateau rule, halve the rate. |
+| `min_lr` | `0.0` | Set the plateau floor or cosine endpoint. Cosine uses the configured epoch budget as its period to the minimum. |
+| `patience`, `min_delta` | `None`, `0.0` | Set a positive patience to stop after that many epochs without a loss decrease exceeding the absolute threshold. |
+| `record_lr`, `plot_lr` | Both `True` | Record rates before training each epoch. Plotting requires recorded rates and can be disabled separately. |
+| `save_checkpoint` | `True` | Save best weights on disk in notebooks 02–04. Disable for in-memory selection. |
+| `restore_best` | `True` | Evaluate the best validation epoch. Disable to evaluate the last completed epoch, even if saving is enabled. |
+
+For a longer run, add `config.update(schedule="plateau", patience=5)`
+after defining the configuration dictionary. This gives a reduced learning
+rate time to take effect before stopping. Keep early stopping off for the
+ten-image overfit check so validation loss cannot cut it short.
+
+The comparisons create fresh schedulers for each architecture. The settings
+are shared, but validation-driven schedules and completed epoch counts can
+differ. Check the completed and selected epochs when comparing fit times.
+Change `checkpoint_dir` between experiments to retain files for multiple
+settings with the same architecture, mode, and seed.
+
 ## `01_exploratory_data_analysis.ipynb`
 
 Explores the official CIFAR-10 training partition before model training.
