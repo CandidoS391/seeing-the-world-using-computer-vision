@@ -51,6 +51,27 @@ print(len(splits.train), len(splits.validation), image.shape, label)
 
 ### `preprocessing.py`
 
+`build_cifar10_augmentation(policy)` returns a sequence of operations on
+32×32 RGB PIL images. Choose `none`, `crop_flip`, `autoaugment` (the
+Torchvision CIFAR-10 policy), or `randaugment`. RandAugment accepts a
+positive integer `num_ops` and a `magnitude` bin from 0 to 30. Pass the
+sequence to `prepare_cifar10_splits(augmentation=...)` for a single run.
+
+For comparisons, `with_training_augmentation` in `data_loader.py` replaces
+the training transform on a shallow copy of the dataset. It shares the
+underlying pixels, subset indices, training statistics, and validation
+subset. Each view samples its own augmentation on access.
+
+```python
+from src.data_loader import prepare_cifar10_splits, with_training_augmentation
+from src.preprocessing import build_cifar10_augmentation
+
+base = prepare_cifar10_splits(download=False, seed=42)
+ops = build_cifar10_augmentation("randaugment", num_ops=2, magnitude=9)
+augmented = with_training_augmentation(base, ops)
+print(augmented.train[0][0].shape)  # torch.Size([3, 32, 32])
+```
+
 `build_transforms` returns separate training and evaluation transforms. Both
 resize PIL images to the requested height and width, convert standard 8-bit
 images to floating-point tensors in `(C, H, W)` order, and optionally apply

@@ -6,6 +6,29 @@ from PIL import Image
 from torchvision import transforms
 
 
+def build_cifar10_augmentation(
+    policy: str, *, num_ops: int = 2, magnitude: int = 9
+) -> tuple[Callable[[Image.Image], Image.Image], ...]:
+    """Return one training policy for 32×32 RGB PIL images.
+
+    RandAugment uses num_ops operations and magnitude bin 0 through 30.
+    AutoAugment and RandAugment run independently of crop and flip.
+    """
+    if policy == "none":
+        return ()
+    if policy == "crop_flip":
+        return (transforms.RandomCrop(32, padding=4), transforms.RandomHorizontalFlip())
+    if policy == "autoaugment":
+        return (transforms.AutoAugment(transforms.AutoAugmentPolicy.CIFAR10),)
+    if policy == "randaugment":
+        if type(num_ops) is not int or num_ops < 1:
+            raise ValueError("num_ops must be a positive integer")
+        if type(magnitude) is not int or not 0 <= magnitude <= 30:
+            raise ValueError("magnitude must be an integer from 0 to 30")
+        return (transforms.RandAugment(num_ops=num_ops, magnitude=magnitude),)
+    raise ValueError(f"unknown CIFAR-10 augmentation policy: {policy}")
+
+
 def build_transforms(
     size: tuple[int, int],
     *,

@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +27,18 @@ class CIFAR10Splits:
     mean: tuple[float, ...]
     std: tuple[float, ...]
     classes: tuple[str, ...]
+
+
+def with_training_augmentation(
+    splits: CIFAR10Splits,
+    augmentation: Sequence[Callable[[Image.Image], Image.Image]],
+) -> CIFAR10Splits:
+    """Replace only the training transform, sharing pixels, indices and validation."""
+    dataset = copy(splits.train.dataset)
+    dataset.transform, _ = build_transforms(
+        (32, 32), mean=splits.mean, std=splits.std, augmentation=augmentation
+    )
+    return replace(splits, train=Subset(dataset, splits.train.indices))
 
 
 def load_cifar10(
