@@ -24,8 +24,51 @@ ten-image overfit check so validation loss cannot cut it short.
 The comparisons create fresh schedulers for each architecture. The settings
 are shared, but validation-driven schedules and completed epoch counts can
 differ. Check the completed and selected epochs when comparing fit times.
-Change `checkpoint_dir` between experiments to retain files for multiple
-settings with the same architecture, mode, and seed.
+
+## Experiment outputs
+
+Set `output_dir` in the configuration cell (the data cell in the synthetic
+starter). Each fit creates its own Git-ignored `cnn-run-*` subdirectory,
+including when two architectures share the same configuration. The default
+root is `project_root / "runs"`. Leave `checkpoint_dir = None` to keep
+`best.pt` and optional `latest.pt` with the logs, or set a separate root
+for the CIFAR-10 checkpoints.
+Both locations use the same run ID.
+
+Read `config.json` for the initial settings. After evaluation, compare
+`history.csv` with `summary.json` using the one-based `selected_epoch`.
+Rate columns start at `lr_group_1` and are omitted when `record_lr=False`.
+The summary distinguishes the best checkpoint from the final epoch when
+restoration is disabled. In-memory checkpoints have a null file path.
+Fit time includes epoch saves. Resumed runs add the previously recorded
+training time and exclude downtime. Final scoring is outside the timer.
+
+Rerun training to create a fresh record. Exporting twice to the same run
+raises `FileExistsError`, so in notebook 02 rerun the training cell before
+exporting validation results again. The notebooks refresh `history.csv`
+after every completed epoch, even when resumable checkpoints are disabled.
+
+## Resume training
+
+1. Set `resumable = True` before starting a run. The default is `False`.
+   Record the printed `cnn-run-...` directory name for each model.
+2. After an interruption, find the unfinished run containing `latest.pt`
+   and no `summary.json`. Keep both output roots available. On Kaggle,
+   preserve the run directories and copy them to writable storage if needed.
+3. Restart the kernel and keep the original model, data, seed, training
+   settings, device, and total epoch budget. In notebook 02 or the synthetic
+   starter, set `resume_id` to the directory name. In notebooks 03 and 04
+   set, for example, `resume_ids = {"ImprovedCNN": "cnn-run-..."}` using
+   the actual ID. Only named models run when the mapping is nonempty.
+4. Run the cells in order. The logger validates the run, restores the
+   last complete epoch, and rebuilds the CSV from the saved history.
+   If the budget or early stopping limit was already reached, evaluation
+   can finish without another optimizer step.
+
+Clear the ID or mapping to start fresh. Do not run two writers against the
+same ID. Runs interrupted before the first recovery point need a fresh
+start. Saving `latest.pt` adds disk usage and write time. It includes the
+selected weights even for in-memory selection when `save_checkpoint=False`.
 
 ## `01_exploratory_data_analysis.ipynb`
 
@@ -42,7 +85,7 @@ The official CIFAR-10 test partition stays held out.
 Trains the existing baseline CNN on CIFAR-10 and evaluates the selected
 checkpoint on validation data. It fits RGB normalization on the training
 subset, plots loss and accuracy for both splits, and saves the best weights
-by validation loss under the Git-ignored `checkpoints/` directory.
+by validation loss in the experiment directory by default.
 
 The notebook counts trainable parameters before fitting. After reloading
 the selected checkpoint, it reports overall accuracy and macro scores,
@@ -64,13 +107,12 @@ Run [the comparison notebook](03_improved_cnn.ipynb) in a fresh kernel.
 The default `smoke` preset trains both CNNs for two epochs on the same
 1,000 training and 300 validation images. The `full` preset uses the entire
 training and validation split. Set the device and paths as in notebook 02.
-On Kaggle, choose a writable `checkpoint_dir` for both experiments.
+On Kaggle, choose a writable `output_dir` for both experiments.
 
 One shared split supplies training-only normalization. Fresh, identically
 seeded loaders reproduce the batch order for each model. Keep at least one
 training worker so dropout and augmentation consume separate random streams.
-The notebook saves separate checkpoints by architecture, mode, and seed.
-Rerunning a configuration replaces its previous checkpoints.
+Each architecture has a separate run directory and checkpoint.
 
 The comparison table reports trainable parameters, elapsed fit time,
 selected epoch, validation loss, accuracy, and macro scores. Timing includes
@@ -86,8 +128,8 @@ to train BaselineCNN, ImprovedCNN, and ResidualCNN from scratch. The default
 normalization, batch order, augmentation sequence, and Adam settings.
 The official test set stays held out.
 
-Each model reloads its lowest-validation-loss checkpoint. Files use the
-`three_way_` prefix to keep them separate from notebook 03. Compare parameter
+By default each model reloads its lowest-validation-loss checkpoint from
+its own run directory. Compare parameter
 counts, fit times, learning curves, and validation metrics, then inspect
 each model's confusion matrix and labeled mistakes. Depth and downsampling
 also vary across models, so this experiment cannot isolate the effect of
@@ -128,7 +170,7 @@ the attached directory containing the official extracted
 expects all official batches and metadata in that folder. The EDA itself
 reads only training images and targets.
 Use Kaggle's compatible PyTorch and Torchvision when running future GPU
-experiments. In the CIFAR-10 baseline notebook, set
-`checkpoint_dir = Path("/kaggle/working/checkpoints")` for writable output.
+experiments. In the CNN notebooks, set
+`output_dir = Path("/kaggle/working/runs")` for writable output.
 Repeatability depends on the PyTorch version and hardware. The synthetic
 starter notebook explicitly uses CPU.
