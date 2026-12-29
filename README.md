@@ -67,6 +67,7 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 │   ├── 02_baseline_cnn.ipynb
 │   ├── 03_improved_cnn.ipynb
 │   ├── 04_residual_cnn.ipynb
+│   ├── 05_data_augmentation.ipynb
 │   ├── README.md
 │   └── baseline_cnn.ipynb
 ├── report/
@@ -240,12 +241,36 @@ validation loss at epoch 2. Precision, recall, and F1 are macro averages.
 These short runs verify the pipeline. They cannot establish which model
 will perform best after full training.
 
+### Training augmentation comparison
+
+The [augmentation notebook](notebooks/05_data_augmentation.ipynb) compares
+four training policies using ImprovedCNN. Each run copies the same initial
+weights and batch normalization buffers, uses the same shuffled batches,
+and shares normalization computed on training pixels. Validation images
+receive no random transformations.
+
+One CPU smoke run used seed 42, 1,000 training images, 300 validation
+images, and two epochs of Adam at 0.003 with batch size 64. Fit times
+include validation and resumable checkpoint writes. All policies selected
+epoch 2.
+
+| Policy | Fit time | Validation loss | Accuracy | Macro F1 |
+| --- | ---: | ---: | ---: | ---: |
+| No augmentation | 3.55 s | 1.9233 | 26.33% | 0.2312 |
+| Random crop and flip | 3.87 s | 1.9723 | 23.33% | 0.2049 |
+| CIFAR-10 AutoAugment | 4.89 s | 2.0459 | 19.33% | 0.1414 |
+| RandAugment | 4.96 s | 1.9151 | 25.00% | 0.2202 |
+
+The unaugmented run had the highest accuracy and RandAugment had the
+lowest loss. A single short run cannot establish which policy generalizes
+best after longer training.
+
 ## Project Status
 
 This project is currently in its initial development phase. Additional documentation, implementations, datasets, and experimental results will be introduced as the project progresses.
 
 The CPU baseline, reusable pipeline, tests, starter notebook, and CIFAR-10
-training-set EDA are available. Both comparison notebooks support bounded
+training-set EDA are available. All comparison notebooks support bounded
 CPU runs. Full-scale training, GPU experiments on Kaggle, and experiments on
 learned visual features are future work.
 
