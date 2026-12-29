@@ -132,6 +132,33 @@ weights and metrics for the lowest finite validation loss, keeping the
 earlier epoch on a tie. Checkpoints also support optional metadata. They
 contain model weights for evaluation and omit optimizer state.
 
+All additional `fit` controls are optional. Without them, the existing
+history keys and fixed-rate behavior are unchanged.
+
+- Set `patience` to a positive integer for early stopping. A finite loss
+  must beat the last significant loss by **more than** `min_delta` to
+  reset the counter. Ties and non-finite values consume patience. The
+  stopping epoch still appears in the history and triggers the callback.
+- Pass a `ReduceLROnPlateau` in minimum mode or a `CosineAnnealingLR`
+  attached to the same optimizer. The former receives validation loss,
+  and the latter advances once per epoch without requiring validation.
+  `build_scheduler(optimizer, "cosine", epochs=10)` creates a schedule
+  for a ten-epoch budget. Use `"plateau"` or `None` for the other options.
+- Set `record_lr=True` to add `history["learning_rates"]`, one tuple
+  per epoch in optimizer group order, captured before training. Use
+  `plot_learning_rates(history)` to plot it, optionally supplying an
+  existing Matplotlib `ax` and a model `label` for comparisons.
+- Set `restore_best=True` to restore model parameters and buffers after
+  normal completion or early stopping. This keeps a snapshot in memory
+  unless you pass a fresh disk-backed `BestValidationCheckpoint` directly
+  as `on_epoch_end`. For deferred restoration, call `checkpoint.restore()`
+  yourself. Restoration fails if this run never saw a finite validation loss.
+  Optimizer and scheduler states stay at their final step.
+
+Early stopping, plateau scheduling, and checkpoint selection require
+validation batches. Checkpoint selection tracks even improvements too small
+to reset patience. The example below runs without any validation controls.
+
 ```python
 import torch
 from torch import nn
