@@ -33,6 +33,14 @@ normalization, and validation transforms. The training tests cover epoch
 callbacks and checkpoint selection when validation loss improves, ties,
 worsens, or becomes non-finite.
 
+Training tests use scripted validation losses and real optimizer steps to
+verify patience resets, minimum improvement, plateau reductions, cosine
+annealing, and the rate plotted for each parameter group. They check that
+memory and disk snapshots restore parameters and batch normalization
+buffers, and that a failed run cannot load a stale checkpoint.
+Run `.venv/bin/python -m pytest tests/test_training.py -W error` to
+exercise these controls with warnings treated as errors.
+
 Model tests cover RGB and grayscale inputs, spatial dimensions, and output
 shapes. ImprovedCNN checks also exercise the pooling stages, dropout settings,
 batch normalization updates, evaluation repeatability, and finite gradients.
