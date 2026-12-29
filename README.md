@@ -76,20 +76,24 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 │   ├── __init__.py
 │   ├── data_loader.py
 │   ├── evaluation.py
+│   ├── experiment.py
 │   ├── model.py
 │   ├── preprocessing.py
+│   ├── resume.py
 │   └── training.py
 └── tests/
     ├── README.md
     ├── test_data_loader.py
     ├── test_evaluation.py
+    ├── test_experiment.py
     ├── test_model.py
     ├── test_preprocessing.py
+    ├── test_resume.py
     └── test_training.py
 ```
 
 - `src/` contains the CIFAR-10 loader, image transforms, three CNNs,
-  training loop, and classification metrics.
+  training loop, classification metrics, and experiment logger.
 - `tests/` verifies dataset loading with a local fixture and checks transforms,
   model outputs, training, and evaluation with synthetic inputs.
 - `notebooks/` contains CIFAR-10 exploration, baseline training, CNN
@@ -130,6 +134,34 @@ threshold. Each architecture gets its own optimizer, scheduler, and
 checkpoint under the same comparison settings. See the
 [notebook controls](notebooks/README.md#training-controls) and the
 [training API](src/README.md#trainingpy).
+
+## Experiment records
+
+Each CNN notebook prints the output directory for each model it trains.
+The default is `runs/cnn-run-<UTC timestamp>-<UUID>/`. Repeating a run
+with the same seed and settings creates a new directory.
+
+- `config.json` captures the architecture, trainable parameter count,
+  hyperparameters, seeds, data preparation, optimizer, scheduler, stopping
+  settings, Python and PyTorch versions, and device before fitting.
+- `history.csv` is updated after each completed epoch with training and
+  validation loss and accuracy, plus the learning rates used when recorded.
+- `summary.json` records elapsed fit time, the evaluated epoch, checkpoint
+  selection, and classification metrics. CIFAR-10 scores use validation only.
+- `best.pt` holds the best validation weights when disk saving is enabled.
+- `latest.pt` is optional. It contains the last completed training state,
+  even when an earlier epoch had better validation scores.
+
+Git ignores these local outputs. See the [notebook instructions](notebooks/README.md#experiment-outputs)
+for alternate paths and the [logging API](src/README.md#experimentpy) for reuse.
+
+### Resume an interrupted experiment
+
+Set `resumable = True` before starting a CNN notebook. To recover, use the
+printed run ID, keep the original configuration and total epoch budget,
+and follow the [notebook restart steps](notebooks/README.md#resume-training).
+The next epoch starts from `latest.pt`. An interrupted partial epoch runs
+again. Finalized runs stay closed, and the official test set stays held out.
 
 ## CIFAR-10 Exploration
 
