@@ -7,6 +7,8 @@ Run any of these commands from the repository root.
 | All unit tests | `.venv/bin/python -m pytest` |
 | CIFAR-10 data loader | `.venv/bin/python -m pytest tests/test_data_loader.py` |
 | Evaluation | `.venv/bin/python -m pytest tests/test_evaluation.py` |
+| Experiment logging | `.venv/bin/python -m pytest tests/test_experiment.py` |
+| Resuming training | `.venv/bin/python -m pytest tests/test_resume.py` |
 | Baseline, improved, and residual CNNs | `.venv/bin/python -m pytest tests/test_model.py` |
 | Image preprocessing | `.venv/bin/python -m pytest tests/test_preprocessing.py` |
 | Training | `.venv/bin/python -m pytest tests/test_training.py` |
@@ -40,6 +42,18 @@ memory and disk snapshots restore parameters and batch normalization
 buffers, and that a failed run cannot load a stale checkpoint.
 Run `.venv/bin/python -m pytest tests/test_training.py -W error` to
 exercise these controls with warnings treated as errors.
+
+Experiment tests use temporary directories and synthetic tensors. They
+read back the JSON and CSV files, check initial optimizer settings against
+the rates used during training, and verify checkpoint paths and evaluated
+epochs. They also cover repeated runs, duplicate exports, multiple rate
+groups, missing optional data, and invalid histories.
+
+Resume tests interrupt a seeded CPU run, recreate its training objects,
+and compare against uninterrupted training with zero numerical tolerance.
+They cover shuffled batches, random inputs, dropout, batch normalization,
+Adam, fixed and scheduled rates, early stopping, disk and memory selection,
+CSV recovery, failed writes, incompatible checkpoints, and finalized runs.
 
 Model tests cover RGB and grayscale inputs, spatial dimensions, and output
 shapes. ImprovedCNN checks also exercise the pooling stages, dropout settings,
