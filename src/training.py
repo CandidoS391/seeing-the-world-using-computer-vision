@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import NotRequired, TypedDict
+from time import perf_counter
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 import matplotlib.pyplot as plt
 import torch
@@ -14,6 +15,22 @@ from matplotlib.axes import Axes
 from torch import Tensor, nn
 from torch.optim import Optimizer
 from torch.optim.lr_scheduler import CosineAnnealingLR, ReduceLROnPlateau
+
+
+if TYPE_CHECKING:
+    from .experiment import ExperimentLogger
+
+
+def save_checkpoint(path: Path, state: dict) -> None:
+    """Publish a complete checkpoint without truncating the previous one."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        temporary_path = Path(temporary.name)
+    try:
+        torch.save(state, temporary_path)
+        temporary_path.replace(path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)
@@ -128,25 +145,35 @@ class BestValidationCheckpoint:
         if self.path is None:
             self._weights = deepcopy(self.model.state_dict())
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(dir=self.path.parent, delete=False) as temporary:
-            temporary_path = Path(temporary.name)
-        try:
-            torch.save(
-                {
-                    "model_state_dict": self.model.state_dict(),
-                    "epoch": epoch,
-                    "train_loss": train.loss,
-                    "train_accuracy": train.accuracy,
-                    "validation_loss": validation.loss,
-                    "validation_accuracy": validation.accuracy,
-                    "metadata": self.metadata,
-                },
-                temporary_path,
-            )
-            temporary_path.replace(self.path)
-        finally:
-            temporary_path.unlink(missing_ok=True)
+        save_checkpoint(self.path, {
+            "model_state_dict": self.model.state_dict(),
+            "epoch": epoch,
+            "train_loss": train.loss,
+            "train_accuracy": train.accuracy,
+            "validation_loss": validation.loss,
+            "validation_accuracy": validation.accuracy,
+            "metadata": self.metadata,
+        })
+
+    def snapshot(self) -> dict | None:
+        """Include the selected weights in an epoch recovery point."""
+        if self.best_epoch is None:
+            return None
+        if self.path is not None:
+            return torch.load(self.path, map_location="cpu", weights_only=True)
+        return {
+            "epoch": self.best_epoch, "validation_loss": self.best_loss,
+            "model_state_dict": self._weights,
+        }
+
+    def load_snapshot(self, saved: dict) -> None:
+        """Reinstate selection without loading best weights into the live model."""
+        if self.path is None:
+            self._weights = saved["model_state_dict"]
+        else:
+            save_checkpoint(self.path, saved)
+        self.best_epoch = saved["epoch"]
+        self.best_loss = saved["validation_loss"]
 
 
 def _run_epoch(
@@ -202,6 +229,8 @@ def fit(
     scheduler: ReduceLROnPlateau | CosineAnnealingLR | None = None,
     record_lr: bool = False,
     restore_best: bool = False,
+    best_checkpoint: BestValidationCheckpoint | None = None,
+    experiment: "ExperimentLogger | None" = None,
 ) -> TrainingHistory:
     """Train and return one metric record per epoch for each provided split.
 
@@ -218,6 +247,10 @@ def fit(
     model weights and buffers at the lowest finite loss, independent of
     min_delta. Pass a fresh BestValidationCheckpoint as on_epoch_end to
     persist the snapshot. Optimizer and scheduler states remain at run end.
+
+    Pass experiment to persist CSV history after each epoch. With resumable
+    logging enabled, epochs is the total budget, including restored epochs.
+    Use best_checkpoint for selection alongside a custom callback.
     """
     if epochs < 1:
         raise ValueError("epochs must be positive")
@@ -238,19 +271,22 @@ def fit(
         patience is not None
         or isinstance(scheduler, ReduceLROnPlateau)
         or restore_best
+        or best_checkpoint is not None
         or isinstance(on_epoch_end, BestValidationCheckpoint)
     ):
         raise ValueError("this configuration requires validation batches")
 
-    # Reuse an explicit checkpoint rather than keeping a second copy of the model.
-    checkpoint = None
-    if restore_best and isinstance(on_epoch_end, BestValidationCheckpoint):
-        if on_epoch_end.model is not model or on_epoch_end.best_epoch is not None:
-            raise ValueError("use a fresh checkpoint for this model")
+    checkpoint = best_checkpoint
+    if isinstance(on_epoch_end, BestValidationCheckpoint):
+        if checkpoint is not None:
+            raise ValueError("supply only one best checkpoint")
         checkpoint = on_epoch_end
         on_epoch_end = None
-    elif restore_best:
+    if restore_best and checkpoint is None:
         checkpoint = BestValidationCheckpoint(model)
+    if checkpoint is not None and (restore_best or experiment is not None):
+        if checkpoint.model is not model or checkpoint.best_epoch is not None:
+            raise ValueError("use a fresh checkpoint for this model")
 
     history: TrainingHistory = {"train": []}
     if validation_batches is not None:
@@ -260,7 +296,22 @@ def fit(
 
     reference_loss = float("inf")
     stale_epochs = 0
-    for epoch in range(1, epochs + 1):
+    snapshot = None
+    if experiment is not None:
+        snapshot = experiment.begin_fit(
+            model, optimizer, scheduler, checkpoint, train_batches, validation_batches,
+            patience=patience, min_delta=min_delta, record_lr=record_lr,
+            restore_best=restore_best, loss=type(loss_fn).__qualname__,
+        )
+        if experiment.resuming:
+            history, reference_loss, stale_epochs, seconds = snapshot.load(epochs)
+            experiment.previous_seconds = seconds
+            experiment.persist_history(history)
+
+    start = perf_counter()
+    for epoch in range(len(history["train"]) + 1, epochs + 1):
+        if patience is not None and stale_epochs >= patience:
+            break
         if record_lr:
             rates = tuple(float(group["lr"]) for group in optimizer.param_groups)
             history["learning_rates"].append(rates)
@@ -286,9 +337,15 @@ def fit(
                 stale_epochs = 0
             else:
                 stale_epochs += 1
-                if stale_epochs >= patience:
-                    break
 
-    if checkpoint is not None:
+        if snapshot is not None:
+            snapshot.save(
+                history, reference_loss, stale_epochs,
+                experiment.previous_seconds + (perf_counter() - start),
+            )
+        if experiment is not None:
+            experiment.persist_history(history)
+
+    if restore_best:
         checkpoint.restore()
     return history

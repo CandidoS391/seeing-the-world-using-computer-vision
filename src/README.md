@@ -2,7 +2,7 @@
 
 This directory contains the reusable Python code for **Seeing the World Using
 Computer Vision**. The modules cover dataset loading, preprocessing, the
-baseline, improved, and residual CNNs, training, and evaluation.
+baseline, improved, and residual CNNs, training, evaluation, and experiment logging.
 
 ## Run the project workflow
 
@@ -116,6 +116,82 @@ with torch.inference_mode():
     logits = model(torch.zeros(2, 3, 32, 32))
 print(logits.shape)  # torch.Size([2, 10])
 ```
+
+### `experiment.py`
+
+Create one `ExperimentLogger` after building the optimizer and optional
+scheduler and before calling `fit`. The logger writes `config.json` immediately
+so later changes to the optimizer or configuration cannot alter the record.
+Supply the actual run settings, including seeds, in `config`. For CIFAR-10,
+`cifar10_metadata(splits, seed)` records subset sizes, loader seeds, class
+order, normalization, and transforms without copying image data.
+
+Use `run.checkpoint_path` for optional disk weights. Pass the checkpoint and
+`restored_best=True` to `finish` only when evaluating restored weights.
+When evaluating the final epoch, pass the checkpoint without that flag to
+retain the best epoch separately. Passing `experiment=run` to `fit` saves
+the history after each epoch. Existing callers that only call `finish`
+still export history once. The final summary excludes image tensors.
+
+```python
+from time import perf_counter
+import torch
+from torch import nn
+from src.evaluation import evaluate
+from src.experiment import ExperimentLogger
+from src.training import BestValidationCheckpoint, fit
+
+torch.manual_seed(7)
+model = nn.Linear(2, 2)
+optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+train = [(torch.eye(2), torch.arange(2))]
+validation = [(torch.eye(2) * 0.8, torch.arange(2))]
+config = {"seed": 7, "epochs": 2, "record_lr": True}
+resume_id = None  # Use an unfinished run's directory name after interruption.
+run = ExperimentLogger(
+    "runs", model=model, optimizer=optimizer, config=config,
+    resumable=True, resume_id=resume_id,
+    dataset={"name": "synthetic", "train_size": 2, "validation_size": 2},
+)
+print(run.run_id)
+checkpoint = BestValidationCheckpoint(model, run.checkpoint_path)
+start = perf_counter()
+history = fit(
+    model, train, nn.CrossEntropyLoss(), optimizer, epochs=config["epochs"],
+    validation_batches=validation, best_checkpoint=checkpoint, experiment=run,
+    record_lr=config["record_lr"],
+)
+elapsed = run.previous_seconds + (perf_counter() - start)
+checkpoint.restore()
+run.finish(
+    history, evaluate(model, validation), training_seconds=elapsed,
+    checkpoint=checkpoint, restored_best=True,
+)
+print(run.directory)
+```
+
+### `resume.py`
+
+`fit` uses `TrainingSnapshot` when the logger has `resumable=True` or
+a `resume_id`. Run the example above with a fresh model, optimizer,
+scheduler (if used), loaders, and checkpoint object on each launch.
+Use `best_checkpoint` for selection alongside a custom `on_epoch_end`
+callback, or pass the selector directly as the callback.
+
+The snapshot records the model and buffers, optimizer, scheduler, early
+stopping reference and counter, completed history, elapsed training time,
+and best selection. It captures Python, NumPy global, PyTorch CPU and
+active CUDA random states, plus explicit loader and sampler generators.
+The scheduler steps before the snapshot. The CSV is replaced after the
+snapshot commits. Recovery can repair a stale CSV or best file using the
+same snapshot without appending duplicate rows.
+
+Supply only trusted run files. The loader uses `weights_only=True` and
+checks the run configuration, model state layout, optimizer groups,
+scheduler, dataset subset order, and history before restoration. Use
+the same data and environment. Exact replay depends on deterministic
+operations. Persistent loader workers are unsupported. Custom generators,
+stateful callbacks, and mid-batch progress are outside the snapshot.
 
 ### `training.py`
 
