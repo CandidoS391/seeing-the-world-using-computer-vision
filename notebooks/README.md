@@ -2,7 +2,7 @@
 
 ## Training controls
 
-Use the configuration cell in notebooks 02–04. The synthetic starter uses
+Use the configuration cell in notebooks 02–05. The synthetic starter uses
 the same controls in its training cell and keeps snapshots in memory.
 Run all cells in a fresh kernel after changing settings.
 
@@ -13,7 +13,7 @@ Run all cells in a fresh kernel after changing settings.
 | `min_lr` | `0.0` | Set the plateau floor or cosine endpoint. Cosine uses the configured epoch budget as its period to the minimum. |
 | `patience`, `min_delta` | `None`, `0.0` | Set a positive patience to stop after that many epochs without a loss decrease exceeding the absolute threshold. |
 | `record_lr`, `plot_lr` | Both `True` | Record rates before training each epoch. Plotting requires recorded rates and can be disabled separately. |
-| `save_checkpoint` | `True` | Save best weights on disk in notebooks 02–04. Disable for in-memory selection. |
+| `save_checkpoint` | `True` | Save best weights on disk in notebooks 02–05. Disable for in-memory selection. |
 | `restore_best` | `True` | Evaluate the best validation epoch. Disable to evaluate the last completed epoch, even if saving is enabled. |
 
 For a longer run, add `config.update(schedule="plateau", patience=5)`
@@ -59,7 +59,9 @@ after every completed epoch, even when resumable checkpoints are disabled.
    settings, device, and total epoch budget. In notebook 02 or the synthetic
    starter, set `resume_id` to the directory name. In notebooks 03 and 04
    set, for example, `resume_ids = {"ImprovedCNN": "cnn-run-..."}` using
-   the actual ID. Only named models run when the mapping is nonempty.
+   the actual ID. In notebook 05 use policy names, for example
+   `resume_ids = {"randaugment": "cnn-run-..."}`. Only named runs execute
+   when the mapping is nonempty.
 4. Run the cells in order. The logger validates the run, restores the
    last complete epoch, and rebuilds the CSV from the saved history.
    If the budget or early stopping limit was already reached, evaluation
@@ -134,6 +136,27 @@ counts, fit times, learning curves, and validation metrics, then inspect
 each model's confusion matrix and labeled mistakes. Depth and downsampling
 also vary across models, so this experiment cannot isolate the effect of
 shortcuts alone.
+
+## `05_data_augmentation.ipynb`
+
+Run [the augmentation comparison](05_data_augmentation.ipynb) in a fresh
+kernel. The default two-epoch smoke preset uses 1,000 training and 300
+validation images. The preview shows each policy on the same six training
+images. Change the `policies` dictionary to select runs and configure
+RandAugment before running the split cell.
+
+| Policy | Training operation |
+| --- | --- |
+| `none` | Resize, tensor conversion, and shared normalization only |
+| `crop_flip` | Random 32×32 crop with four pixels of padding, then horizontal flip with probability 0.5 |
+| `autoaugment` | Torchvision AutoAugment with its CIFAR-10 policy |
+| `randaugment` | Two operations at magnitude 9 by default |
+
+Each run copies one ImprovedCNN initialization and uses the same batch
+order, optimizer settings, and deterministic validation images. Augmentation
+runs in a separate worker. Check the fit times and validation metrics
+alongside the learning curves, confusion matrices, and labeled mistakes.
+The logger records the policy and options for checkpoint compatibility.
 
 ## `baseline_cnn.ipynb`
 
