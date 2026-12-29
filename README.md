@@ -115,6 +115,22 @@ classification. The [baseline notebook](notebooks/baseline_cnn.ipynb) runs the
 pipeline for two CPU epochs using independently generated synthetic training,
 validation, and test splits.
 
+## Training controls
+
+The CNN notebooks keep a fixed learning rate and run the configured epoch
+budget by default. To try a schedule, set `schedule` to `"plateau"` for
+validation-driven reductions or `"cosine"` for cosine annealing. The plots
+show the learning rates used during training. Set `patience` to a positive
+integer to enable early stopping and `min_delta` to the minimum absolute
+loss decrease that must be exceeded to reset patience.
+
+By default, evaluation uses the earliest checkpoint with the lowest finite
+validation loss. This selection is independent of the early stopping
+threshold. Each architecture gets its own optimizer, scheduler, and
+checkpoint under the same comparison settings. See the
+[notebook controls](notebooks/README.md#training-controls) and the
+[training API](src/README.md#trainingpy).
+
 ## CIFAR-10 Exploration
 
 Open [the EDA notebook](notebooks/01_exploratory_data_analysis.ipynb) with the
