@@ -144,9 +144,26 @@ print(logits.shape)  # torch.Size([2, 10])
 Create one `ExperimentLogger` after building the optimizer and optional
 scheduler and before calling `fit`. The logger writes `config.json` immediately
 so later changes to the optimizer or configuration cannot alter the record.
-Supply the actual run settings, including seeds, in `config`. For CIFAR-10,
-`cifar10_metadata(splits, seed)` records subset sizes, loader seeds, class
-order, normalization, and transforms without copying image data.
+Supply the actual run settings, including seeds, in `config`. Use
+`resolve_seeds(config)` to expand a shared legacy `seed` into `split_seed`,
+`model_seed`, and `training_seed`. Explicit values take precedence.
+`cifar10_metadata(splits, split_seed, training_seed=training_seed)` records
+loader seeds, class order, normalization, transforms and SHA-256 hashes of
+the ordered subset indices encoded as little-endian 64-bit integers.
+The old two-argument form uses the split seed for training too.
+`tensor_split_hash` hashes the synthetic split's tensor types, shapes and
+contents including labels.
+
+New configurations record the Git SHA, working tree status including
+untracked files, and installed dependency versions. Unavailable information
+is recorded as null or unknown. The original configuration remains the
+checkpoint signature on resume, even when Git provenance has changed.
+Older checkpoints without hashes still undergo the existing index checks.
+
+`finish` flushes a temporary summary in the run directory and publishes
+it with an exclusive hard link. Use a writable filesystem supporting hard
+links. A failed publication leaves the previous checkpoint available and
+can be retried. Only a completed summary closes a run.
 
 Use `run.checkpoint_path` for optional disk weights. Pass the checkpoint and
 `restored_best=True` to `finish` only when evaluating restored weights.
@@ -224,6 +241,11 @@ chosen device before creating the optimizer. The returned history records
 mean loss and accuracy per epoch. If you provide validation batches, `fit`
 records the same metrics without gradients.
 
+Each batch loss is checked before backward propagation or aggregation.
+A NaN or infinity raises `FloatingPointError` with the phase and one-based
+epoch and batch numbers. Earlier successful steps remain in memory.
+Restart from `latest.pt` to recover the last completed epoch.
+
 The optional `on_epoch_end` callback receives the epoch number and its
 metrics. The CIFAR-10 notebook uses `BestValidationCheckpoint` to save the
 weights and metrics for the lowest finite validation loss, keeping the
@@ -235,7 +257,7 @@ history keys and fixed-rate behavior are unchanged.
 
 - Set `patience` to a positive integer for early stopping. A finite loss
   must beat the last significant loss by **more than** `min_delta` to
-  reset the counter. Ties and non-finite values consume patience. The
+  reset the counter. Ties consume patience. Non-finite losses abort the run. The
   stopping epoch still appears in the history and triggers the callback.
 - Pass a `ReduceLROnPlateau` in minimum mode or a `CosineAnnealingLR`
   attached to the same optimizer. The former receives validation loss,

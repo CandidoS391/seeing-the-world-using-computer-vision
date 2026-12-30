@@ -178,11 +178,12 @@ def checkpoint_validation(metadata: dict, *, root: str | Path) -> Subset:
     applying the original checkpoint's normalization to validation images.
     """
     config = metadata.get("config", {})
-    required = {"seed", "validation_fraction", "train_limit", "validation_limit"}
-    if not required.issubset(config):
+    required = {"validation_fraction", "train_limit", "validation_limit"}
+    split_seed = config.get("split_seed", config.get("seed"))
+    if split_seed is None or not required.issubset(config):
         raise ValueError("checkpoint lacks the original split configuration")
     splits = prepare_cifar10_splits(
-        root=root, download=False, seed=config["seed"],
+        root=root, download=False, seed=split_seed,
         validation_fraction=config["validation_fraction"],
         train_samples_per_class=config["train_limit"],
         validation_samples_per_class=config["validation_limit"],

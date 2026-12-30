@@ -2,12 +2,16 @@
 
 import csv
 from datetime import datetime, timezone
+from hashlib import sha256
+from importlib.metadata import PackageNotFoundError, version
 from io import StringIO
 import json
 from math import isfinite
+import os
 from pathlib import Path
 import platform
 import re
+import subprocess
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
@@ -23,15 +27,72 @@ from .resume import TrainingSnapshot
 from .training import BestValidationCheckpoint, TrainingHistory
 
 
-def cifar10_metadata(splits: CIFAR10Splits, seed: int) -> dict:
-    """Describe the actual training and validation subsets without copying pixels."""
+def resolve_seeds(config: dict) -> dict:
+    """Expand the legacy shared seed, allowing each stream to override it."""
+    return {
+        key: config[key] if key in config else config["seed"]
+        for key in ("split_seed", "model_seed", "training_seed")
+    }
+
+
+def tensor_split_hash(dataset: torch.utils.data.TensorDataset) -> str:
+    """Hash a small materialized split's ordered tensors, including the labels."""
+    digest = sha256()
+    for tensor in dataset.tensors:
+        array = tensor.detach().cpu().contiguous().numpy()
+        digest.update(f"{array.dtype}:{array.shape}:".encode())
+        digest.update(array.tobytes())
+    return digest.hexdigest()
+
+
+def _provenance() -> dict:
+    """Collect source and package information even outside a Git checkout."""
+    root = Path(__file__).resolve().parents[1]
+    git = {"commit": None, "working_tree": "unknown"}
+    def query(*args):
+        return subprocess.run(
+            ["git", "--no-optional-locks", *args], cwd=root, check=True,
+            capture_output=True, timeout=5,
+        ).stdout.strip()
+
+    if (root / ".git").exists():
+        try:
+            git["commit"] = query("rev-parse", "--verify", "HEAD").decode("ascii")
+            status = query("status", "--porcelain", "--untracked-files=normal")
+            git["working_tree"] = "dirty" if status else "clean"
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    dependencies = {}
+    for package in (
+        "torch", "torchvision", "numpy", "pandas", "matplotlib",
+        "scikit-learn", "Pillow", "pytest", "ipykernel",
+    ):
+        try:
+            dependencies[package] = version(package)
+        except PackageNotFoundError:
+            dependencies[package] = None
+    return {"git": git, "dependencies": dependencies}
+
+
+def cifar10_metadata(
+    splits: CIFAR10Splits, seed: int, *, training_seed: int | None = None
+) -> dict:
+    """Record ordered subsets. The legacy seed argument is the split seed."""
+    if training_seed is None:
+        training_seed = seed
+    subsets = {"train": splits.train, "validation": splits.validation}
     return {
         "name": "CIFAR-10",
         "partition": "train",
         "split": "stratified",
         "split_seed": seed,
-        "train_loader_seed": seed,
-        "validation_loader_seed": seed + 1,
+        "train_loader_seed": training_seed,
+        "validation_loader_seed": training_seed + 1,
+        "split_hashes": {
+            name: sha256(np.asarray(subset.indices, dtype="<i8").tobytes()).hexdigest()
+            for name, subset in subsets.items()
+        },
         "train_size": len(splits.train),
         "validation_size": len(splits.validation),
         "classes": splits.classes,
@@ -40,6 +101,50 @@ def cifar10_metadata(splits: CIFAR10Splits, seed: int) -> dict:
         "train_transform": repr(splits.train.dataset.transform),
         "validation_transform": repr(splits.validation.dataset.transform),
     }
+
+
+def _compatible_config(original: dict, current: dict) -> bool:
+    """Compare training inputs without requiring fields absent in older runs."""
+    def comparable(record):
+        fields = record.copy()
+        fields.pop("provenance", None)
+        config = fields["hyperparameters"].copy()
+        if "seed" in config:
+            config.update(resolve_seeds(config))
+            del config["seed"]
+        fields["hyperparameters"] = config
+        if "split_hashes" not in original["dataset"]:
+            fields["dataset"] = fields["dataset"].copy()
+            fields["dataset"].pop("split_hashes", None)
+        return fields
+
+    return comparable(original) == comparable(current)
+
+
+def _is_finalized(path: Path, run_id: str) -> bool:
+    """Recognize a complete summary, allowing recovery from legacy partial writes."""
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+        return False
+    if not isinstance(record, dict) or record.get("run_id", run_id) != run_id:
+        raise ValueError("unexpected experiment summary")
+    return {"run_id", "finished_at", "completed_epochs", "metrics"} <= record.keys()
+
+
+def _publish_summary(path: Path, encoded: str) -> None:
+    """Publish a complete file atomically without replacing an existing summary."""
+    temporary = NamedTemporaryFile(dir=path.parent, delete=False)
+    staged = Path(temporary.name)
+    try:
+        with temporary:
+            temporary.write(encoded.encode("utf-8"))
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        # A hard link exposes the complete file at once, with exclusive creation.
+        os.link(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 def _json_value(value):
@@ -138,6 +243,7 @@ class ExperimentLogger:
             raise ValueError("invalid resume_id")
         self.run_id = resume_id or f"cnn-run-{started:%Y%m%dT%H%M%SZ}-{uuid4().hex}"
         self.directory = Path(output_dir).expanduser() / self.run_id
+        self._summary = self.directory / "summary.json"
         weights_dir = self.directory
         if checkpoint_dir is not None:
             weights_dir = Path(checkpoint_dir).expanduser() / self.run_id
@@ -145,7 +251,7 @@ class ExperimentLogger:
         self.latest_path = weights_dir / "latest.pt"
         config_path = self.directory / "config.json"
         if self.resuming:
-            if (self.directory / "summary.json").exists():
+            if _is_finalized(self._summary, self.run_id):
                 raise FileExistsError("cannot resume a finalized experiment")
             if not self.latest_path.is_file():
                 raise FileNotFoundError(self.latest_path)
@@ -184,11 +290,15 @@ class ExperimentLogger:
                 ),
             },
         }
+        if not self.resuming:
+            record["provenance"] = _provenance()
         encoded = _encode(record)
         self._config = json.loads(encoded)
         if self.resuming:
-            if original != self._config:
+            if not _compatible_config(original, self._config):
                 raise ValueError("incompatible experiment configuration")
+            # Keep the exact signature embedded in latest.pt, including old schemas.
+            self._config = original
             return
         self.directory.mkdir(parents=True, exist_ok=False)
         if weights_dir != self.directory:
@@ -200,7 +310,7 @@ class ExperimentLogger:
         self, model, optimizer, scheduler, checkpoint, train, validation, **settings
     ) -> TrainingSnapshot | None:
         """Bind one fit to this run and its configured training components."""
-        if self._fit_started or (self.directory / "summary.json").exists():
+        if self._fit_started or _is_finalized(self._summary, self.run_id):
             raise FileExistsError("use a fresh logger for each fit")
         if self._components != (model, optimizer, scheduler):
             raise ValueError("fit must use the configured model, optimizer and scheduler")
@@ -216,8 +326,12 @@ class ExperimentLogger:
 
     def persist_history(self, history: TrainingHistory) -> None:
         """Atomically replace this active run's CSV with the complete epoch sequence."""
-        if not self._fit_started or (self.directory / "summary.json").exists():
+        if not self._fit_started or _is_finalized(self._summary, self.run_id):
             raise RuntimeError("history updates require an active fit")
+        if self.resuming and not self._history_saved and self._summary.exists():
+            # Only quarantine an incomplete legacy file after latest.pt validates.
+            archive = self.directory / f"summary.incomplete-{uuid4().hex}.json"
+            self._summary.rename(archive)
         content = _history_csv(history)
         with NamedTemporaryFile(dir=self.directory, delete=False) as temporary:
             path = Path(temporary.name)
@@ -243,6 +357,8 @@ class ExperimentLogger:
         Pass restored_best=True only after restoring the tracked checkpoint.
         Otherwise the scores describe the final epoch, even if a better file exists.
         """
+        if self._summary.exists():
+            raise FileExistsError(self._summary)
         if not isfinite(training_seconds) or training_seconds < 0:
             raise ValueError("training_seconds must be finite and nonnegative")
         completed = len(history["train"])
@@ -283,5 +399,5 @@ class ExperimentLogger:
         else:
             with path.open("xb") as stream:
                 stream.write(content)
-        with (self.directory / "summary.json").open("x", encoding="utf-8") as stream:
-            stream.write(encoded)
+            self._history_saved = True
+        _publish_summary(self._summary, encoded)

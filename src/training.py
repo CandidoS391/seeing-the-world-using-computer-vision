@@ -182,6 +182,8 @@ def _run_epoch(
     loss_fn: Callable[[Tensor, Tensor], Tensor],
     device: str | torch.device,
     optimizer: Optimizer | None = None,
+    *,
+    epoch: int = 1,
 ) -> EpochMetrics:
     """Run an epoch with gradient updates when an optimizer is supplied."""
     training = optimizer is not None
@@ -189,18 +191,25 @@ def _run_epoch(
     total_loss = total_correct = total_samples = 0
 
     with torch.set_grad_enabled(training):
-        for images, labels in batches:
+        for batch, (images, labels) in enumerate(batches, start=1):
             images, labels = images.to(device), labels.to(device)
             if optimizer is not None:
                 optimizer.zero_grad(set_to_none=True)
 
             logits = model(images)
             loss = loss_fn(logits, labels)
+            value = loss.item()
+            total_loss += value * labels.numel()
+            if not isfinite(value) or not isfinite(total_loss):
+                phase = "training" if training else "validation"
+                raise FloatingPointError(
+                    f"non-finite {phase} loss (batch={value}, total={total_loss}) "
+                    f"at epoch {epoch}, batch {batch}"
+                )
             if optimizer is not None:
                 loss.backward()
                 optimizer.step()
 
-            total_loss += loss.item() * labels.numel()
             total_correct += (logits.argmax(dim=1) == labels).sum().item()
             total_samples += labels.numel()
 
@@ -239,6 +248,8 @@ def fit(
     return a scalar batch mean. Move the model and any loss-module buffers to
     the selected device before creating the optimizer. If supplied,
     on_epoch_end receives the one-based epoch and its metric records.
+    Non-finite losses raise FloatingPointError before the affected update
+    or any end-of-epoch processing.
 
     Set patience to stop after that many consecutive validation epochs
     without a finite loss decrease strictly greater than min_delta from
@@ -315,11 +326,15 @@ def fit(
         if record_lr:
             rates = tuple(float(group["lr"]) for group in optimizer.param_groups)
             history["learning_rates"].append(rates)
-        train_metrics = _run_epoch(model, train_batches, loss_fn, device, optimizer)
+        train_metrics = _run_epoch(
+            model, train_batches, loss_fn, device, optimizer, epoch=epoch
+        )
         history["train"].append(train_metrics)
         validation_metrics = None
         if validation_batches is not None:
-            validation_metrics = _run_epoch(model, validation_batches, loss_fn, device)
+            validation_metrics = _run_epoch(
+                model, validation_batches, loss_fn, device, epoch=epoch
+            )
             history["validation"].append(validation_metrics)
         if checkpoint is not None:
             checkpoint(epoch, train_metrics, validation_metrics)
