@@ -158,6 +158,31 @@ runs in a separate worker. Check the fit times and validation metrics
 alongside the learning curves, confusion matrices, and labeled mistakes.
 The logger records the policy and options for checkpoint compatibility.
 
+## `06_grad_cam.ipynb`
+
+Run [the Grad-CAM notebook](06_grad_cam.ipynb) in a fresh kernel with the
+extracted CIFAR-10 cache at `data_root`. It performs no training or downloads.
+Set `checkpoint_paths` to a list of trusted local paths, for example one
+`best.pt` from each notebook 04 run. A `latest.pt` file explains the last
+completed epoch. With an empty list the notebook looks for the original
+three-model smoke files, then falls back to the newest local selection file.
+
+| Architecture | Default convolution | Spatial grid for 32×32 inputs |
+| --- | --- | --- |
+| BaselineCNN | `features.3` | 16×16 |
+| ImprovedCNN | `features.2.3` | 8×8 |
+| ResidualCNN | `features.5.residual.3` | 8×8 |
+
+Change `target_layers` to inspect another convolution. Set `target_class`
+to `"predicted"`, `"true"`, or a class index. The seeded scan considers
+at most 128 validation images by default and shows up to two successes
+and two errors. The last figure changes only the class target for an error.
+If no errors appear, increase `scan_limit`.
+
+Heatmaps from smoke checkpoints illustrate the mechanics. Even with a
+fully trained checkpoint, interpolation adds no spatial detail to the
+underlying grid. Inspect multiple examples before drawing conclusions.
+
 ## `baseline_cnn.ipynb`
 
 Runs an end-to-end CPU smoke test of the project's preprocessing, baseline
