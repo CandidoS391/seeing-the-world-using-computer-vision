@@ -315,6 +315,14 @@ fully trained models are future work.
 This repository was created and kept up by Candido Seneriches IV with the help of Codex
 - [LinkedIn](https://www.linkedin.com/feed/)
 
+### License
+
+This project's source code is licensed under the MIT License.
+See [LICENSE](LICENSE) for details.
+
+Third-party datasets and dependencies remain subject to their
+respective licensing terms.
+
 ## References
 
 - **CIFAR-10** [Data set]. Created by Alex Krizhevsky, Vinod Nair, and
