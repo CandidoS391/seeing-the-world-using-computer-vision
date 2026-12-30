@@ -125,6 +125,17 @@ validation, and test splits.
 
 ## Training controls
 
+The CIFAR-10 notebooks use three independent seeds, each defaulting to 42.
+`split_seed` fixes subset membership and the training pixels used for
+normalization. `model_seed` controls initial weights. `training_seed`
+controls batch ordering, augmentation, and dropout. Change the latter two
+to repeat training on the same split. Older configurations with just
+`seed` supply that value to all three settings.
+
+Training stops immediately on a non-finite training or validation loss.
+The error identifies the phase, epoch, and batch. An incomplete epoch
+does not replace the last completed recovery checkpoint.
+
 The CNN notebooks keep a fixed learning rate and run the configured epoch
 budget by default. To try a schedule, set `schedule` to `"plateau"` for
 validation-driven reductions or `"cosine"` for cosine annealing. The plots
@@ -147,11 +158,14 @@ with the same seed and settings creates a new directory.
 
 - `config.json` captures the architecture, trainable parameter count,
   hyperparameters, seeds, data preparation, optimizer, scheduler, stopping
-  settings, Python and PyTorch versions, and device before fitting.
+  settings, dependency versions, device, Git commit and working tree status
+  before fitting. Compare `dataset.split_hashes` to verify that two CIFAR-10
+  runs used the same ordered training and validation indices.
 - `history.csv` is updated after each completed epoch with training and
   validation loss and accuracy, plus the learning rates used when recorded.
 - `summary.json` records elapsed fit time, the evaluated epoch, checkpoint
-  selection, and classification metrics. CIFAR-10 scores use validation only.
+  selection, and classification metrics. Publication is atomic. CIFAR-10
+  scores use validation only.
 - `best.pt` holds the best validation weights when disk saving is enabled.
 - `latest.pt` is optional. It contains the last completed training state,
   even when an earlier epoch had better validation scores.
@@ -165,7 +179,9 @@ Set `resumable = True` before starting a CNN notebook. To recover, use the
 printed run ID, keep the original configuration and total epoch budget,
 and follow the [notebook restart steps](notebooks/README.md#resume-training).
 The next epoch starts from `latest.pt`. An interrupted partial epoch runs
-again. Finalized runs stay closed, and the official test set stays held out.
+again. If finalization was interrupted, resumption can finish evaluation
+without repeating completed epochs. Finalized runs stay closed, and the
+official test set stays held out.
 
 ## CIFAR-10 Exploration
 
