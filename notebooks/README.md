@@ -6,6 +6,22 @@ Use the configuration cell in notebooks 02–05. The synthetic starter uses
 the same controls in its training cell and keeps snapshots in memory.
 Run all cells in a fresh kernel after changing settings.
 
+### Reproducible seeds
+
+Notebooks 02–05 default to `split_seed=42`, `model_seed=42`, and
+`training_seed=42`. To compare initializations, vary only `model_seed`.
+To vary shuffling, augmentation and dropout, change `training_seed`.
+Keep `split_seed`, the validation fraction and per-class limits fixed.
+The validation loader uses `training_seed + 1` with deterministic transforms.
+The synthetic notebook uses 7 for all three seeds. Notebook 06 reads the
+checkpoint's split seed and uses `sample_seed` only for preview ordering.
+
+Legacy `seed` supplies any missing seed settings. Fresh runs now reseed
+training after initialization, so random draws can differ from historical
+runs with the same numeric seed. Resumption restores the saved RNG states.
+
+### Optimization settings
+
 | Setting | Default | Effect |
 | --- | --- | --- |
 | `schedule` | `None` | Keep the initial rate, use `"plateau"` for ReduceLROnPlateau, or use `"cosine"` for CosineAnnealingLR. |
@@ -43,6 +59,12 @@ restoration is disabled. In-memory checkpoints have a null file path.
 Fit time includes epoch saves. Resumed runs add the previously recorded
 training time and exclude downtime. Final scoring is outside the timer.
 
+Check `provenance.git` for the commit and clean, dirty or unknown status,
+and `provenance.dependencies` for installed package versions. Kaggle copies
+without Git metadata report a null commit. For CIFAR-10, compare both
+`dataset.split_hashes` values before attributing differences to a model
+or policy. The hashes cover ordered indices, not image contents.
+
 Rerun training to create a fresh record. Exporting twice to the same run
 raises `FileExistsError`, so in notebook 02 rerun the training cell before
 exporting validation results again. The notebooks refresh `history.csv`
@@ -53,9 +75,11 @@ after every completed epoch, even when resumable checkpoints are disabled.
 1. Set `resumable = True` before starting a run. The default is `False`.
    Record the printed `cnn-run-...` directory name for each model.
 2. After an interruption, find the unfinished run containing `latest.pt`
-   and no `summary.json`. Keep both output roots available. On Kaggle,
+   and no complete `summary.json`. A truncated legacy summary is preserved
+   as `summary.incomplete-*.json` after checkpoint validation. Keep both
+   output roots available. On Kaggle,
    preserve the run directories and copy them to writable storage if needed.
-3. Restart the kernel and keep the original model, data, seed, training
+3. Restart the kernel and keep the original model, data, seeds, training
    settings, device, and total epoch budget. In notebook 02 or the synthetic
    starter, set `resume_id` to the directory name. In notebooks 03 and 04
    set, for example, `resume_ids = {"ImprovedCNN": "cnn-run-..."}` using
@@ -95,7 +119,7 @@ displays a per-class validation table and confusion matrix, and shows the
 first mistake for each true class with errors. The gallery reverses the
 training normalization and labels each image with its true and predicted class.
 
-The configuration cell controls the seed, validation fraction, epoch count,
+The configuration cell controls the seeds, validation fraction, epoch count,
 batch size, Adam learning rate and weight decay, augmentation, and device.
 `smoke` is the default and uses 1,000 training and 300 validation images for
 two epochs. `overfit` uses ten fixed training images, checks training accuracy
