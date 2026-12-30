@@ -2,7 +2,8 @@
 
 This directory contains the reusable Python code for **Seeing the World Using
 Computer Vision**. The modules cover dataset loading, preprocessing, the
-baseline, improved, and residual CNNs, training, evaluation, and experiment logging.
+baseline, improved, and residual CNNs, training, evaluation, experiment
+logging, and interpretation.
 
 ## Run the project workflow
 
@@ -302,6 +303,46 @@ print(metrics["accuracy"])
 print(metrics["per_class"][1])
 print(metrics["confusion_matrix"])
 ```
+
+### `interpretability.py`
+
+`load_grad_cam_checkpoint` returns an evaluation-mode model and its metadata.
+It rebuilds the architecture with the saved class count and model options,
+then loads weights strictly. Legacy baseline files lack an architecture
+name. The loader treats them as BaselineCNN and checks the weight layout.
+`checkpoint_validation` recreates the original validation subset offline,
+checks its class order and the training RGB statistics, and applies the
+checkpoint's normalization.
+
+`grad_cam` accepts a floating-point batch of shape `(N, C, H, W)` on the
+model device and returns a detached `(N, H, W)` tensor. Pass a convolution
+or its dotted name as `target_layer`. The default selects the last main-path
+convolution. Omit `target_classes` for predicted classes, pass a single
+class index for the batch, or provide one index per image.
+
+For each class logit, Grad-CAM averages its gradients over each activation
+channel's spatial dimensions. It sums the channels using these weights,
+applies ReLU, resizes with bilinear interpolation, and scales each map to
+[0, 1]. Constant maps become zero. The temporary hook is removed and module
+modes restored even on failure. Parameter gradients are left untouched.
+
+This standalone example checks shapes with random weights and synthetic RGB
+pixels. For trained weights, use [notebook 06](../notebooks/06_grad_cam.ipynb).
+
+```python
+import torch
+from src.interpretability import grad_cam, overlay_heatmap
+from src.model import ImprovedCNN
+
+model = ImprovedCNN(3, 10).eval()
+rgb = torch.rand(2, 3, 32, 32)
+maps = grad_cam(model, rgb, target_layer="features.2.3", target_classes=[0, 1])
+overlay = overlay_heatmap(rgb[0], maps[0], alpha=0.65)
+print(maps.shape, overlay.shape)  # (2, 32, 32) and (3, 32, 32)
+```
+
+Use unnormalized RGB pixels in [0, 1] for `overlay_heatmap`. It returns a
+channel-first CPU tensor and preserves the original pixels at zero intensity.
 
 ### `__init__.py`
 
