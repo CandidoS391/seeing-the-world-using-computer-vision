@@ -159,3 +159,24 @@ def test_training_view_preserves_indices_normalization_and_validation(split_data
     assert flipped.train[0][1] == label
     torch.testing.assert_close(flipped.train[0][0], original.flip(-1))
     torch.testing.assert_close(base.train[0][0], original)
+
+
+def test_independent_seed_streams_and_ordered_split_hashes(split_dataset):
+    from src.experiment import cifar10_metadata, resolve_seeds
+
+    legacy = resolve_seeds({"seed": 8})
+    assert legacy == {"split_seed": 8, "model_seed": 8, "training_seed": 8}
+    config = resolve_seeds({"seed": 8, "model_seed": 0, "training_seed": 4})
+    assert config == {"split_seed": 8, "model_seed": 0, "training_seed": 4}
+    splits = prepare_cifar10_splits(validation_fraction=0.3, seed=config["split_seed"])
+    first = cifar10_metadata(splits, seed=8)
+    changed = cifar10_metadata(splits, 8, training_seed=config["training_seed"])
+    assert changed["train_loader_seed"] == 4
+    assert changed["validation_loader_seed"] == 5
+    assert changed["split_seed"] == 8
+    assert first["split_hashes"] == changed["split_hashes"]
+    assert len(first["split_hashes"]["train"]) == 64
+    splits.train.indices.reverse()
+    reordered = cifar10_metadata(splits, 8)["split_hashes"]
+    assert reordered["train"] != first["split_hashes"]["train"]
+    assert reordered["validation"] == first["split_hashes"]["validation"]

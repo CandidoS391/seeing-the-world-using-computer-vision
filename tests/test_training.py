@@ -122,7 +122,7 @@ def test_early_stopping_resets_on_significant_cumulative_gain(training_setup):
     model, optimizer, batches = training_setup
     callbacks = []
     # An exact delta does not reset patience. A cumulative drop of 0.375 does.
-    losses = [2.0, 1.75, 1.625, 1.625, float("nan"), 0.5]
+    losses = [2.0, 1.75, 1.625, 1.625, 1.75, 0.5]
     history = fit(
         model, batches, scripted_loss(losses), optimizer, epochs=len(losses),
         validation_batches=batches, patience=2, min_delta=0.25, record_lr=True,
@@ -192,12 +192,14 @@ def test_no_finite_loss_cannot_restore_an_old_file(training_setup, tmp_path):
     path = tmp_path / "old.pt"
     path.write_bytes(b"previous run")
     checkpoint = BestValidationCheckpoint(model, path)
-    with pytest.raises(RuntimeError, match="no finite validation"):
+    with pytest.raises(FloatingPointError, match="non-finite validation"):
         fit(
             model, batches, scripted_loss([float("nan"), float("inf")]),
             optimizer, epochs=2, validation_batches=batches,
             on_epoch_end=checkpoint, restore_best=True,
         )
+    with pytest.raises(RuntimeError, match="no finite validation"):
+        checkpoint.restore()
     assert path.read_bytes() == b"previous run"
 
 
@@ -311,3 +313,30 @@ def test_fit_restores_disk_checkpoint_with_unrecorded_schedule(training_setup, t
             model, batches, nn.CrossEntropyLoss(), optimizer,
             validation_batches=batches, on_epoch_end=checkpoint, restore_best=True,
         )
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("phase", ["training", "validation"])
+def test_nonfinite_loss_fails_before_invalid_update(training_setup, phase, bad):
+    model, optimizer, batches = training_setup
+    scheduler = build_scheduler(optimizer, "cosine", epochs=2)
+    before = model.weight.detach().clone()
+    callbacks = []
+
+    def criterion(logits, labels):
+        current = "training" if torch.is_grad_enabled() else "validation"
+        if current == phase:
+            return logits.sum() + bad
+        return nn.functional.cross_entropy(logits, labels)
+
+    with pytest.raises(FloatingPointError, match=f"{phase} loss .*epoch 1, batch 1"):
+        fit(
+            model, batches, criterion, optimizer, epochs=2,
+            validation_batches=batches, scheduler=scheduler,
+            on_epoch_end=lambda *args: callbacks.append(args),
+        )
+    assert scheduler.last_epoch == 0
+    assert not callbacks
+    if phase == "training":
+        assert torch.equal(model.weight, before)
+        assert model.weight.grad is None

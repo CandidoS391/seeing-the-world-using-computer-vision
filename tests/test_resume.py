@@ -1,6 +1,7 @@
 """Exercise interrupted and uninterrupted runs with fresh CPU training objects."""
 
 import csv
+import json
 import random
 
 import numpy as np
@@ -260,3 +261,105 @@ def test_resume_without_validation_or_scheduler(tmp_path):
     assert first["train"] == history["train"][:1]
     assert read_epochs(resumed) == [1, 2]
     assert not resumed.checkpoint_path.exists()
+
+
+@pytest.mark.parametrize("partial", [None, b"", b'{"run_id":', b"{}"])
+def test_interrupted_finalization_resumes_without_extra_epochs(
+    tmp_path, monkeypatch, partial
+):
+    options = make_run(tmp_path)
+    history = fit(**options)
+    run = options["experiment"]
+    summary = run.directory / "summary.json"
+
+    def interrupt_link(*args):
+        raise InterruptedError
+
+    with monkeypatch.context() as patch:
+        patch.setattr("src.experiment.os.link", interrupt_link)
+        with pytest.raises(InterruptedError):
+            run.finish(history, {}, training_seconds=1)
+    assert not summary.exists()
+    if partial is not None:
+        summary.write_bytes(partial)
+
+    resumed = make_run(tmp_path, run.run_id)
+    visits = []
+    recovered = fit(**resumed, on_epoch_end=lambda *args: visits.append(args))
+    assert not visits
+    assert recovered == history
+    assert read_epochs(run) == [1, 2, 3, 4]
+    if partial is not None:
+        archived, = run.directory.glob("summary.incomplete-*.json")
+        assert archived.read_bytes() == partial
+    resumed["experiment"].finish(recovered, {}, training_seconds=1)
+    assert json.loads(summary.read_text())["run_id"] == run.run_id
+    with pytest.raises(FileExistsError):
+        make_run(tmp_path, run.run_id)
+
+
+def test_legacy_snapshot_keeps_original_signature_when_reopened(tmp_path):
+    run = interrupt(make_run(tmp_path))
+    config_file = run.directory / "config.json"
+    legacy = json.loads(config_file.read_text())
+    legacy.pop("provenance")
+    config_file.write_text(json.dumps(legacy))
+    state = load(run.latest_path)
+    state["signature"]["config"] = legacy
+    torch.save(state, run.latest_path)
+
+    options = make_run(tmp_path)
+    current = dict(legacy["hyperparameters"])
+    del current["seed"]
+    current.update(split_seed=42, model_seed=42, training_seed=42)
+    options["experiment"] = ExperimentLogger(
+        tmp_path, resume_id=run.run_id, model=options["model"],
+        optimizer=options["optimizer"], scheduler=options["scheduler"],
+        config=current, dataset={"name": "random", "split_hashes": {"train": "new"}},
+        checkpoint_dir=tmp_path / "weights",
+    )
+    options["best_checkpoint"] = BestValidationCheckpoint(
+        options["model"], run.checkpoint_path
+    )
+    fit(**options)
+    assert load(run.latest_path)["signature"]["config"] == legacy
+    assert json.loads(config_file.read_text()) == legacy
+
+
+def test_nonfinite_epoch_does_not_advance_recovery_files(tmp_path):
+    options = make_run(tmp_path)
+    run = options["experiment"]
+    original_loss = options["loss_fn"]
+
+    def invalid_second_epoch(logits, labels):
+        if run.latest_path.exists() and not torch.is_grad_enabled():
+            return logits.new_tensor(float("inf"))
+        return original_loss(logits, labels)
+
+    options["loss_fn"] = invalid_second_epoch
+    with pytest.raises(FloatingPointError, match="validation loss .*epoch 2, batch 1"):
+        fit(**options)
+    assert load(run.latest_path)["completed_epochs"] == 1
+    assert load(run.checkpoint_path)["epoch"] == 1
+    assert read_epochs(run) == [1]
+    assert not (run.directory / "summary.json").exists()
+
+
+def test_new_run_checks_split_hashes_and_preserves_starting_provenance(tmp_path):
+    options = make_run(tmp_path)
+    def logger(split_hash, resume_id=None):
+        return ExperimentLogger(
+            tmp_path, resume_id=resume_id, resumable=True,
+            model=options["model"], optimizer=options["optimizer"],
+            scheduler=options["scheduler"], config={"seed": 42},
+            dataset={"split_hashes": {"train": split_hash}},
+        )
+
+    run = logger("original")
+    run.latest_path.touch()  # Configuration is checked before reading the snapshot.
+    with pytest.raises(ValueError, match="configuration"):
+        logger("changed", run.run_id)
+    config = run.directory / "config.json"
+    before = config.read_bytes()
+    logger("original", run.run_id)
+    assert config.read_bytes() == before

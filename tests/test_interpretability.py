@@ -186,6 +186,8 @@ def test_validation_reuses_config_and_rejects_mismatch(tmp_path, monkeypatch):
         "rgb_std": training.std,
     }
     validation = checkpoint_validation(info, root=tmp_path)
+    info["config"].update(seed=23, split_seed=9, training_seed=17)
+    checkpoint_validation(info, root=tmp_path)
     pixels = validation.dataset.transform(Image.new("RGB", (32, 32), color="red"))
     torch.testing.assert_close(pixels[:, 0, 0], torch.tensor([4.5, -2/3, -0.75]))
     with pytest.raises(ValueError, match="statistics"):

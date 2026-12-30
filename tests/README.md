@@ -47,6 +47,12 @@ normalization, and validation transforms. The training tests cover epoch
 callbacks and checkpoint selection when validation loss improves, ties,
 worsens, or becomes non-finite.
 
+The training loop rejects NaN and both signs of infinity before an invalid
+update. Tests check that a failed epoch leaves recovery files unchanged.
+Experiment and resume tests also cover independent seeds, split hashes,
+Git and dependency metadata, legacy signatures, atomic summary publication,
+and recovery after partial writes.
+
 Training tests use scripted validation losses and real optimizer steps to
 verify patience resets, minimum improvement, plateau reductions, cosine
 annealing, and the rate plotted for each parameter group. They check that

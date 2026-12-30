@@ -173,3 +173,63 @@ def test_invalid_summary_can_be_corrected_before_export(options):
         run.finish(history, {"accuracy": float("nan")}, training_seconds=1)
     run.finish(history, {"accuracy": 1.0}, training_seconds=1)
     assert read_json(run, "summary.json")["selected_checkpoint"] is None
+
+
+@pytest.mark.parametrize("status", ["clean", "dirty"])
+def test_provenance_reports_versions_and_git_status(options, monkeypatch, tmp_path, status):
+    import subprocess
+
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr("src.experiment.__file__", str(tmp_path / "src/experiment.py"))
+
+    def fake_git(args, **kwargs):
+        assert kwargs["cwd"] == tmp_path
+        output = b"?? untracked.txt\n" if status == "dirty" else b""
+        if "rev-parse" in args:
+            output = b"a" * 40
+        return subprocess.CompletedProcess(args, 0, stdout=output)
+
+    monkeypatch.setattr(subprocess, "run", fake_git)
+    run = ExperimentLogger(**options)
+    info = read_json(run, "config.json")["provenance"]
+    assert info["git"] == {"commit": "a" * 40, "working_tree": status}
+    assert info["dependencies"]["numpy"] == np.__version__
+    assert info["dependencies"]["torchvision"]
+    assert "untracked.txt" not in str(info)
+
+
+def test_provenance_without_git_or_optional_package(options, monkeypatch):
+    from src import experiment
+
+    def missing_git(*args, **kwargs):
+        raise FileNotFoundError
+
+    def missing_package(name):
+        raise experiment.PackageNotFoundError(name)
+
+    monkeypatch.setattr(experiment.subprocess, "run", missing_git)
+    monkeypatch.setattr(experiment, "version", missing_package)
+    run = ExperimentLogger(**options)
+    info = read_json(run, "config.json")["provenance"]
+    assert info["git"] == {"commit": None, "working_tree": "unknown"}
+    assert info["dependencies"]["ipykernel"] is None
+
+
+def test_publication_failure_is_retryable_and_leaves_no_partial_summary(
+    options, monkeypatch
+):
+    run = ExperimentLogger(**options)
+    history = {"train": [EpochMetrics(0.5, 1.0)]}
+
+    def interrupt(staged, destination):
+        assert not destination.exists()
+        assert json.loads(staged.read_text())["run_id"] == run.run_id
+        raise InterruptedError
+
+    with monkeypatch.context() as patch:
+        patch.setattr("src.experiment.os.link", interrupt)
+        with pytest.raises(InterruptedError):
+            run.finish(history, {}, training_seconds=1)
+    assert {p.name for p in run.directory.iterdir()} == {"config.json", "history.csv"}
+    run.finish(history, {}, training_seconds=1)
+    assert read_json(run, "summary.json")["completed_epochs"] == 1
