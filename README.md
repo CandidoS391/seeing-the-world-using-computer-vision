@@ -68,6 +68,7 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 │   ├── 03_improved_cnn.ipynb
 │   ├── 04_residual_cnn.ipynb
 │   ├── 05_data_augmentation.ipynb
+│   ├── 06_grad_cam.ipynb
 │   ├── README.md
 │   └── baseline_cnn.ipynb
 ├── report/
@@ -78,6 +79,7 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 │   ├── data_loader.py
 │   ├── evaluation.py
 │   ├── experiment.py
+│   ├── interpretability.py
 │   ├── model.py
 │   ├── preprocessing.py
 │   ├── resume.py
@@ -87,6 +89,7 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
     ├── test_data_loader.py
     ├── test_evaluation.py
     ├── test_experiment.py
+    ├── test_interpretability.py
     ├── test_model.py
     ├── test_preprocessing.py
     ├── test_resume.py
@@ -94,11 +97,11 @@ PyTorch and Torchvision. See [notebooks/README.md](notebooks/README.md).
 ```
 
 - `src/` contains the CIFAR-10 loader, image transforms, three CNNs,
-  training loop, classification metrics, and experiment logger.
+  training loop, classification metrics, experiment logger, and Grad-CAM.
 - `tests/` verifies dataset loading with a local fixture and checks transforms,
   model outputs, training, and evaluation with synthetic inputs.
 - `notebooks/` contains CIFAR-10 exploration, baseline training, CNN
-  comparisons, and a synthetic CPU smoke test of the classification pipeline.
+  comparisons, Grad-CAM visualizations, and a synthetic CPU smoke test.
 - `.devcontainer/` defines the Codespaces environment.
 - `report/` is reserved for the technical report.
 
@@ -265,14 +268,32 @@ The unaugmented run had the highest accuracy and RandAugment had the
 lowest loss. A single short run cannot establish which policy generalizes
 best after longer training.
 
+## Grad-CAM on validation images
+
+[Notebook 06](notebooks/06_grad_cam.ipynb) loads a saved BaselineCNN,
+ImprovedCNN, or ResidualCNN and compares correctly classified and
+misclassified CIFAR-10 validation images. It displays the original RGB
+pixels, normalized Grad-CAM heatmaps, and overlays. For an error, it also
+compares the predicted and true class logits on the same image.
+
+Run notebook 04 in smoke mode first if you need local checkpoints. Set
+`checkpoint_paths` in notebook 06 to choose the saved files. The notebook
+uses the cached official training partition and checks that the recreated
+split matches the saved class order and normalization statistics.
+
+**Smoke-test figures verify the visualization pipeline.** The short runs
+provide no reliable evidence of object localization. Maps are normalized
+independently, so their brightness cannot measure confidence across images.
+
 ## Project Status
 
 This project is currently in its initial development phase. Additional documentation, implementations, datasets, and experimental results will be introduced as the project progresses.
 
 The CPU baseline, reusable pipeline, tests, starter notebook, and CIFAR-10
 training-set EDA are available. All comparison notebooks support bounded
-CPU runs. Full-scale training, GPU experiments on Kaggle, and experiments on
-learned visual features are future work.
+CPU runs. Grad-CAM has been checked on smoke checkpoints for all three CNNs.
+Full-scale training, GPU experiments on Kaggle, and interpretation of
+fully trained models are future work.
 
 ## Authorship
 This repository was created and kept up by Candido Seneriches IV with the help of Codex
