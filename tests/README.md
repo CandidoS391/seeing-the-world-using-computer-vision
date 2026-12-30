@@ -8,6 +8,7 @@ Run any of these commands from the repository root.
 | CIFAR-10 data loader | `.venv/bin/python -m pytest tests/test_data_loader.py` |
 | Evaluation | `.venv/bin/python -m pytest tests/test_evaluation.py` |
 | Experiment logging | `.venv/bin/python -m pytest tests/test_experiment.py` |
+| Grad-CAM | `.venv/bin/python -m pytest tests/test_interpretability.py` |
 | Resuming training | `.venv/bin/python -m pytest tests/test_resume.py` |
 | Baseline, improved, and residual CNNs | `.venv/bin/python -m pytest tests/test_model.py` |
 | Image preprocessing | `.venv/bin/python -m pytest tests/test_preprocessing.py` |
@@ -20,6 +21,12 @@ path. For example, run
 The tests use synthetic PIL images and tensors to check resize dimensions,
 channel order, normalization, training-only augmentation, model output shapes,
 parameter updates, validation without gradients, and multiclass metrics.
+
+Grad-CAM tests use known logit gradients to check channel weighting, ReLU,
+per-image normalization, and class selection. They also cover all three
+architectures, frozen weights, blank maps, RGB overlays, checkpoint loading,
+split metadata, and hook cleanup after forward or gradient failures.
+They require no image downloads or previously trained checkpoints.
 
 Run `.venv/bin/python -m pytest tests/test_preprocessing.py tests/test_data_loader.py`
 to check augmentation policies and split isolation. The tests cover seeded
