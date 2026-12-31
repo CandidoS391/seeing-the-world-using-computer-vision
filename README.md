@@ -1,5 +1,7 @@
 # Seeing the World Using Computer Vision
 
+[![License: MIT](https://img.shields.io/badge/Code-MIT-blue.svg)](LICENSE)
+
 ## Overview
 
 This project explores the application of deep learning to computer vision, with an emphasis on convolutional neural networks (CNNs) and their ability to learn meaningful representations of visual data.
